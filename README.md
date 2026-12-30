@@ -6,9 +6,9 @@
 
 ## 下载 APK
 
-[下载 `lilt-prototype-debug.apk`](https://github.com/stushi-oss/airpods-android/releases/download/v0.2.0-prototype/lilt-prototype-debug.apk)，或查看 [v0.2.0-prototype 发布记录](https://github.com/stushi-oss/airpods-android/releases/tag/v0.2.0-prototype)。这是 Android 8.0+ 的本地调试签名原型，只使用演示数据，不连接或写入真实 AirPods。
+[下载 `lilt-prototype-release.apk`](https://github.com/stushi-oss/airpods-android/releases/download/v0.2.0-prototype/lilt-prototype-release.apk)，或查看 [v0.2.0-prototype 发布记录](https://github.com/stushi-oss/airpods-android/releases/tag/v0.2.0-prototype)。公开 APK 由 `release` 构建变体生成，使用独立 release 证书签名；包名 `app.airpodsandroid.manager`，版本 `0.2.0-prototype`，支持 Android 8.0+。它仍是只使用演示数据的界面原型，不连接或写入真实 AirPods。
 
-APK SHA-256：`c6eb06c08115d06ec74e5a49b85d701c403dcac4d610be0afc1c64686988c37a`。
+APK SHA-256：`0dc21faf945fb98b42d7e557b295237220f17681abd11c0ac060798a51fb3125`。
 
 ## 工程入口
 
@@ -29,6 +29,8 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 ```
 
 调试 APK 由 Gradle/AGP 的变体命名直接输出到 `app/build/outputs/apk/debug/lilt-prototype-debug.apk`。现有普通非折叠 AVD 上可运行 `SKIP_BUILD=1 scripts/capture_prototype_screenshots.sh` 重拍截图；脚本会临时覆盖窗口尺寸并在退出时恢复。真实 `WindowManager.FoldingFeature` 横向半开判定已实现并由单元测试覆盖，但本轮没有折叠真机实证。
+
+维护者签名 `release` 构建时，通过 `LILT_RELEASE_STORE_FILE`、`LILT_RELEASE_STORE_PASSWORD`、`LILT_RELEASE_KEY_ALIAS`、`LILT_RELEASE_KEY_PASSWORD` 四个环境变量提供自己的密钥信息，再执行 `./gradlew --no-daemon assembleRelease`；密钥和密码不进入仓库。签名构建直接输出 `app/build/outputs/apk/release/lilt-prototype-release.apk`，不设置这四个变量时 Gradle 不会使用调试密钥冒充发布签名。
 
 ## 文档入口
 

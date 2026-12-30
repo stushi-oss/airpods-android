@@ -5,6 +5,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val releaseSigningInputs = listOf(
+    providers.environmentVariable("LILT_RELEASE_STORE_FILE"),
+    providers.environmentVariable("LILT_RELEASE_STORE_PASSWORD"),
+    providers.environmentVariable("LILT_RELEASE_KEY_ALIAS"),
+    providers.environmentVariable("LILT_RELEASE_KEY_PASSWORD"),
+)
+require(releaseSigningInputs.none { it.isPresent } || releaseSigningInputs.all { it.isPresent }) {
+    "Set all four LILT_RELEASE_* signing variables, or none for an unsigned release build."
+}
+
 android {
     namespace = "app.airpodsandroid.manager"
     compileSdk = 37
@@ -21,6 +31,17 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    signingConfigs {
+        if (releaseSigningInputs.all { it.isPresent }) {
+            create("release") {
+                storeFile = file(releaseSigningInputs[0].get())
+                storePassword = releaseSigningInputs[1].get()
+                keyAlias = releaseSigningInputs[2].get()
+                keyPassword = releaseSigningInputs[3].get()
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -28,6 +49,7 @@ android {
         }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -54,8 +76,8 @@ android {
     }
 }
 
-// Gradle's standard output naming feeds AGP's variant APK file name, so debug is
-// emitted directly as lilt-prototype-debug.apk without a post-build rename.
+// Gradle's standard output naming feeds AGP's variant APK file names, so both
+// debug and release artifacts are emitted directly without a post-build rename.
 base {
     archivesName.set("lilt-prototype")
 }

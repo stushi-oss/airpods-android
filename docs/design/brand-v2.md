@@ -65,7 +65,7 @@
 
 版本提升为 `versionCode=2`、`versionName=0.2.0-prototype`，debug 完整版本为 `0.2.0-prototype-debug`。`app/build.gradle.kts` 使用 Gradle 标准 `base.archivesName.set("lilt-prototype")` 交给 AGP 生成变体文件名，debug 构建直接输出 `app/build/outputs/apk/debug/lilt-prototype-debug.apk`，没有 README 别名、`mv` 或复制脚本。
 
-最终 APK 为 13,741,237 字节，SHA-256 为 `c6eb06c08115d06ec74e5a49b85d701c403dcac4d610be0afc1c64686988c37a`。`aapt2 dump badging` 摘要：
+工程验证用 debug APK 为 13,741,237 字节，SHA-256 为 `c6eb06c08115d06ec74e5a49b85d701c403dcac4d610be0afc1c64686988c37a`。它的 `aapt2 dump badging` 摘要：
 
 ```text
 package: name='app.airpodsandroid.manager.debug' versionCode='2' versionName='0.2.0-prototype-debug'
@@ -75,6 +75,8 @@ application-label-zh-CN:'栖声'
 application-icon-160:'res/mipmap-anydpi-v33/ic_launcher.xml'
 launchable-activity: name='app.airpodsandroid.manager.MainActivity'
 ```
+
+公开下载使用另外构建并签名的 release 变体：`app/build/outputs/apk/release/lilt-prototype-release.apk`，包名 `app.airpodsandroid.manager`，版本 `0.2.0-prototype`，大小 9,254,264 字节，SHA-256 为 `0dc21faf945fb98b42d7e557b295237220f17681abd11c0ac060798a51fb3125`。`apksigner` 验证 APK Signature Scheme v2 通过，签名证书 DN 为 `CN=Lilt Android Prototype, O=stushi-oss`，证书 SHA-256 为 `b885c744e5f6298ae5c369907e4e6808710e1a701522352f10dd67b2cdbc2344`。该包已在 `ncm37(AVD) - 17` 上实际安装并冷启动到设备页；签名密钥只保存在维护者本机，不进入仓库或 Release。
 
 最终验证：JVM 单元测试 9 个通过；`lintDebug` 0 error、3 个提示性 warning（Gradle 9.9.4、window 1.5.1，以及对基础 adaptive icon 未写单色标签的静态提示；实际单色层由 API 33 专用资源提供）；`assembleDebug` 成功；`connectedDebugAndroidTest` 在 `ncm37(AVD) - 17` 上 2 个 Compose 交互测试通过；三张 `prototype-v1` AVD 渲染已更新。真实折叠屏与 AirPods 真机结论仍保持“待验证”，本轮系统截图只证明普通模拟器的启动器渲染。
 
