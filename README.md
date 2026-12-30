@@ -4,6 +4,12 @@
 
 截至 2026-12-30，本机只有安卓 SDK、模拟器和抓包基础工具，没有真实 AirPods + 安卓真机的本次实证。研究结论把 Android 官方 API、Apple 产品声明、开源实现、公开 issue 和本地可复现实验分开；模拟器、开源 README 与营销页面都不计为真机验证。界面原型的设备与实验状态全部持久标明“原型演示 · 待真机验证”。
 
+## 下载 APK
+
+[下载 `lilt-prototype-debug.apk`](https://github.com/stushi-oss/airpods-android/releases/download/v0.2.0-prototype/lilt-prototype-debug.apk)，或查看 [v0.2.0-prototype 发布记录](https://github.com/stushi-oss/airpods-android/releases/tag/v0.2.0-prototype)。这是 Android 8.0+ 的本地调试签名原型，只使用演示数据，不连接或写入真实 AirPods。
+
+APK SHA-256：`c6eb06c08115d06ec74e5a49b85d701c403dcac4d610be0afc1c64686988c37a`。
+
 ## 工程入口
 
 - 原生工程：Kotlin + Jetpack Compose，`minSdk 26`、`targetSdk 37`，Gradle Wrapper 9.9.1、AGP 9.5.3、Kotlin 2.4.21。入口在 [app](app/)，包名与命名空间为 `app.airpodsandroid.manager`；debug 构建带 `.debug` 后缀。
