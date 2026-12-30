@@ -35,3 +35,7 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 ## 当前工程判断
 
 标准蓝牙路径适合作为首版基础：系统协作配对、A2DP/HFP 连接与音频路由、MediaSession 媒体键和本机播放控制。详细电量、入耳、降噪、通透、空间音频等主要落在 Apple 私有协议或 Apple 服务内；其中已有逆向源码的功能仍只具备条件性证据，不能直接变成普通 APK 的产品承诺。下一轮最值得做的是在一台 Android 17 真机和已知固件的 AirPods Pro 2 USB-C 上，把标准音频基线与无 root AACP 连通性放进同一组 HCI/Apple 对照实验。
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE)。
