@@ -1,14 +1,34 @@
-# AirPods 安卓管家：能力边界研究
+# AirPods 安卓管家：能力边界研究与首版界面原型
 
-本项目研究普通安卓手机在没有 root、没有 Apple 设备协作时，究竟能读取和控制 AirPods 的哪些功能，为后续 APK 与折叠屏体验划定可验证的边界。当前阶段是证据调研与真机实验设计，不包含界面原型、APK 或可发布的控制功能。
+本项目研究普通安卓手机在没有 root、没有 Apple 设备协作时，究竟能读取和控制 AirPods 的哪些功能，并据此制作原生 Android 折叠屏界面原型。研究与界面原型严格分层：首版 APK 可以评审、安装和交互，但只使用本地演示数据，不连接或写入真实 AirPods，不申请蓝牙权限，也不是可发布的产品控制功能。
 
-截至 2026-12-30，本机只有安卓 SDK、模拟器和抓包基础工具，没有真实 AirPods + 安卓真机的本次实证。结论把 Android 官方 API、Apple 产品声明、开源实现、公开 issue 和本地可复现实验分开；模拟器、开源 README 与营销页面都不计为真机验证。
+截至 2026-12-30，本机只有安卓 SDK、模拟器和抓包基础工具，没有真实 AirPods + 安卓真机的本次实证。研究结论把 Android 官方 API、Apple 产品声明、开源实现、公开 issue 和本地可复现实验分开；模拟器、开源 README 与营销页面都不计为真机验证。界面原型的设备与实验状态全部持久标明“原型演示 · 待真机验证”。
+
+## 工程入口
+
+- 原生工程：Kotlin + Jetpack Compose，`minSdk 26`、`targetSdk 37`，Gradle Wrapper 9.9.1、AGP 9.5.3、Kotlin 2.4.21。入口在 [app](app/)，包名与命名空间为 `app.airpodsandroid.manager`；debug 构建带 `.debug` 后缀。
+- 首版设计说明：[prototype-v1.md](docs/design/prototype-v1.md)，包含设计取舍、信息架构、三种形态、能力降级、演示边界、验证、限制和待决产品问题。
+- 真实渲染截图：[docs/design/prototype-v1](docs/design/prototype-v1/)。`compact.png` 与 `expanded.png` 是普通 AVD 上的 Compose 渲染预览；`tabletop-preview.png` 明确是非真实转轴的桌面预览，不是折叠真机截图。
+- 交互边界：可切换播放状态、演示曲目与进度、ANC/通透/自适应、入耳自动暂停和页面；折叠形态变化不会重置这些状态。查找、固件更新、空间音频渲染等没有可靠安卓路径的功能只出现在不可操作的能力边界说明里。
+
+构建和测试使用 JDK 17 与 Android SDK Platform 37.1 / Build-Tools 37：
+
+```sh
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+./gradlew --no-daemon assembleDebug
+./gradlew --no-daemon testDebugUnitTest lintDebug
+./gradlew --no-daemon connectedDebugAndroidTest  # 需要已启动的设备或 AVD
+```
+
+调试 APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。现有普通非折叠 AVD 上可运行 `SKIP_BUILD=1 scripts/capture_prototype_screenshots.sh` 重拍截图；脚本会临时覆盖窗口尺寸并在退出时恢复。真实 `WindowManager.FoldingFeature` 横向半开判定已实现并由单元测试覆盖，但本轮没有折叠真机实证。
 
 ## 文档入口
 
 - [安卓可读取与控制的能力矩阵](docs/research/android-airpods-capability-matrix.md)：逐能力判断“能、可能能但有条件、不能、未知”，按 AirPods 代际与型号列出边界、失败方式、证据等级和原始来源。
 - [真机验证手册](docs/research/validation-playbook.md)：设备与工具、日志字段、只读顺序、受控写入、Apple 对照、成功/失败信号、脱敏和原始证据保存。
 - [本次环境只读清点](docs/research/evidence/environment-2026-12-30.md)：本机 SDK、ADB、AVD、抓包工具和未完成事项。
+- [首版原型设计与验证](docs/design/prototype-v1.md)：界面、自适应形态、演示数据边界和实际验证记录。
 
 ## 当前工程判断
 
