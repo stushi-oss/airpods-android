@@ -21,7 +21,7 @@ AGP 的 variant 输出命名为 `lilt-probe-debug.apk`，没有复制或改名�
 | --- | --- |
 | APK | `probe/build/outputs/apk/debug/lilt-probe-debug.apk` |
 | 大小 | 7,258,633 字节 |
-| SHA-256 | `4836fd083530944057116218da524680e070804e59ef5de155055b261d32a26d` |
+| SHA-256 | `c60a99d0cf74e57b054b2718adbab0155a927f8fa6283df82e3dfe6c2a0d661e` |
 | 包名 / 标签 | `app.airpodsandroid.probe` / `Lilt 只读探针` |
 | 版本 | `0.1.0` (versionCode 1) |
 | SDK | min 31 / target 37 / compile 37.1 |
@@ -40,7 +40,7 @@ shasum -a 256 probe/build/outputs/apk/debug/lilt-probe-debug.apk
 
 结果：badging 读到 `minSdkVersion:'31'`、`targetSdkVersion:'37'`、标签“Lilt 只读探针”；`aapt2 dump permissions` 只有 `BLUETOOTH_SCAN`、`BLUETOOTH_CONNECT`、`ACCESS_COARSE_LOCATION`、`ACCESS_FINE_LOCATION`，以及 androidx.core 自动加入的 `app.airpodsandroid.probe.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` 签名级内部权限。清单树和 badging 均没有 `INTERNET`，也没有 `usesPermissionFlags="neverForLocation"`。APK 为 Android Debug 证书的 v2 签名；证书摘要与完整工具输出保存在本轮交付记录中，可用上列命令重建。
 
-`:probe:testDebugUnitTest` 的 14 个 JVM 用例通过；`:probe:lintDebug` 通过且报告无错误；`:app:testDebugUnitTest :app:assembleDebug` 也通过，原原型模块的代码与依赖未改。单测覆盖 AD 结构与本地名清零、Apple 原始值及长度、地址别名并发稳定、状态/错误/按键映射、JSON 转义、危险字段拒绝、MAC 形态二次脱敏、事件上限与导出 schema。
+`:probe:testDebugUnitTest` 的 16 个 JVM 用例通过；`:probe:lintDebug` 通过且报告无错误；`:app:testDebugUnitTest :app:assembleDebug` 也通过，原原型模块的代码与依赖未改。单测覆盖 AD 结构与本地名清零、Apple 原始值及长度、地址别名并发稳定、状态/错误/按键映射、JSON 转义、危险字段拒绝、MAC 形态二次脱敏、事件上限与导出 schema，以及系统栏/cutout/IME 的视口 inset 合并。
 
 ## 权限为什么是这四个
 
@@ -97,6 +97,18 @@ adb exec-out run-as app.airpodsandroid.probe cat "files/exports/$FILE" > "$FILE"
 shasum -a 256 "$FILE"
 ```
 
+## API 37 edge-to-edge 视口
+
+Android 17 对目标 SDK 37 强制 edge-to-edge，旧版根 `ScrollView` 会绘制到透明状态栏下面。探针现在用铺满窗口的纸色 `FrameLayout` 作为背景根，再让内部 `ScrollView` 只占安全内容区；根退出系统栏绘制区域，但不退出背景。`WindowCompat.setDecorFitsSystemWindows(window, false)` 明确采用 edge-to-edge，Activity 同时声明 `adjustResize`。
+
+`OnApplyWindowInsetsListener` 读取 `systemBars() or displayCutout()` 和 `ime()`，由纯逻辑 `WindowInsetPolicy` 对四边逐项取最大值后设为根的 padding，并返回 `WindowInsetsCompat.CONSUMED`。`ScrollView` 开启 `clipToPadding`，所以滚动内容在内容区上下边界硬裁剪，不再只是给首屏顶部留空白。状态栏和导航栏背景继续由根的纸色填充，浅色系统图标与背景保持一致；导航区域不额外叠加强制对比 scrim。
+
+`ncm37` 更新后的 Accessibility 边界与截图为证：
+
+- 初始状态：应用窗口 `ScrollView` 为 `[0,132][1080,2337]`，`LILT PROBE 0.1` 起点是 `[47,189]`，状态栏时间/信号在 y=132 以上，首屏标题完全离开状态图标区。
+- 向上滚动后：首个可见控件的上沿被裁在 y=132，末尾文本被裁在 y=2337；状态栏与导航手势条仍在 ScrollView 之外。媒体回调截图和导出/场景截图采用同样的滚动位置，滚动卡片没有透到系统图标下面。
+- 初始、媒体回调、导出/场景三张图已用最终 APK 重拍并人工查看。`WindowInsetPolicyTest` 另验证 docked IME 的底边大于导航栏时取 IME 高度。此次 Gboard 处于浮动键盘模式，系统向应用报告的 IME inset 为 0，因此不把浮动键盘覆盖内容计作 docked IME 的整屏人工证明。
+
 ## 本轮 Android 17 模拟器 smoke test
 
 AVD `ncm37`：Google `sdk_gphone64_arm64`，Android 17 / SDK 37，build `CE2A.260420.051.A2`，fingerprint `google/sdk_gphone64_arm64/emu64a:17/CE2A.260420.051.A2/16418371:user/release-keys`，1080×2400，模拟器为 `-no-window -no-audio`。没有真实耳机、经典绑定或可控 Apple BLE 信标，以下只证明软件路径与失败状态，不是 AirPods 结果。
@@ -106,9 +118,9 @@ AVD `ncm37`：Google `sdk_gphone64_arm64`，Android 17 / SDK 37，build `CE2A.26
 3. 授权后点击扫描，事件同时出现 `scan_start_requested → scan_started → scan_stopped`。一次模拟器 Bluetooth 系统服务自行崩溃，系统发出适配器离开 ON 的广播；探针未崩溃，收到广播后停扫并显示“蓝牙关闭，扫描已停止”。重启后再次扫描可保持“正在前台扫描（无过滤器）”，用户停止后回到已停止；点 Home 后再打开，显示“应用进入后台，扫描已停止”。多次扫描均为 0 个 BLE callback 样本，故 Apple 原始字段只由单测固定字节验证，未得到模拟 Apple 样本。
 4. 活动扫描时执行 `adb shell pm revoke ... BLUETOOTH_SCAN`，Android 杀死进程；再次启动后界面显示“上次扫描被进程中断；重新打开时权限已缺失”，事件流 `seq=1` 是 `scan_stopped/reason=permission_revoked_after_process_restart`，明确列出缺少 SCAN 且不复原旧事件。
 5. 取消另一个占用媒体键的模拟器会话后，测试 MediaSession 在 `dumpsys media_session` 中成为 `Media button session`。应用依次发送播放/暂停、播放、暂停、下一首、上一首：导出有 5 组共 10 条 `media_key_dispatch_call_returned`，同时 callback 真收到 10 条对应 DOWN/UP。停止后 `dumpsys media_session` 不再列出该会话。不选中本会话时多次请求曾得到 0 条回调，界面保持 0，证明没有自动伪造。
-6. 点可选试音后记录 `tone_440hz_requested/started/finished`，模拟器无音频设备输出，不能确认可闻；不把完成误记成听到。
-7. 点击内置场景并输入自定义 `probe-note-3s`；导出的 `scene_marker` 包含这两类事件。
-8. 点“生成 JSON”，应用私有目录出现 25,479 字节文件；“系统分享”面板识别到该文件名并提供 Quick Share；`ACTION_CREATE_DOCUMENT` 在 Downloads 中另存为同大小文件。通过 `adb exec-out run-as ... cat` 取回的 [avd-export.json](probe-v1/avd-export.json) 可由 Python `json.load` 解析：schema 正确，86 条保留事件，0 个 MAC 形态字符串，5 对媒体分发与 10 条真实回调齐全。
+6. 点可选试音后记录 `tone_440hz_requested/started/finished`；模拟器无音频设备输出，不能确认可闻，不把完成误记成听到。
+7. 点击“开盖”“ANC”等内置场景并输入自定义 `insets-note`；最终导出中的 `scene_marker` 包含这三条。
+8. 点“生成 JSON”，最终应用私有目录出现 16,103 字节文件；系统分享面板识别到该文件名并提供 Quick Share，`ACTION_CREATE_DOCUMENT` 另存到 Downloads 的文件与应用私有文件 SHA-256 均为 `79e29793cc301a70e614fd70f4c41def732f4dce9fd345bfc1ae9f8039ecee45`。通过 `adb exec-out run-as ... cat` 取回的 [avd-export.json](probe-v1/avd-export.json) 可由 Python `json.load` 解析：schema 正确，52 条保留事件，0 个 MAC 形态字符串，5 对媒体分发与 10 条真实回调齐全。
 
 同时保存的 AVD 截图是 [首屏](probe-v1/avd-initial.png)、[真实媒体回调](probe-v1/avd-media-callbacks.png)、[导出与场景页](probe-v1/avd-export.png)。截图中的 `Google / sdk_gphone64_arm64` 和空绑定列表不可当 Pro 3 真机证据。
 

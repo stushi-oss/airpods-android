@@ -16,12 +16,18 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import app.airpodsandroid.probe.core.InsetValues
 import app.airpodsandroid.probe.core.ProbeEvent
+import app.airpodsandroid.probe.core.WindowInsetPolicy
 import app.airpodsandroid.probe.system.ProbeSession
 import java.io.File
 
@@ -69,9 +75,24 @@ class MainActivity : Activity(), ProbeSession.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureEdgeToEdge()
         session = (application as ProbeApplication).probeSession
-        setContentView(buildUi())
+        val edgeRoot = buildUi()
+        setContentView(edgeRoot)
+        WindowCompat.getInsetsController(window, edgeRoot).run {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+        ViewCompat.requestApplyInsets(edgeRoot)
         render()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configureEdgeToEdge() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        // The probe paper color already sits behind both system bars. Avoid an
+        // extra contrast scrim on the navigation area.
+        window.isNavigationBarContrastEnforced = false
     }
 
     override fun onStart() {
@@ -109,7 +130,7 @@ class MainActivity : Activity(), ProbeSession.Listener {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(uiColors.paper)
             isFillViewport = true
-            clipToPadding = false
+            clipToPadding = true
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -240,7 +261,30 @@ class MainActivity : Activity(), ProbeSession.Listener {
         eventLogText = monoText(eventCard, maxLines = 400)
         eventLogText.text = "等待事件…"
 
-        return scroll
+        val edgeRoot = FrameLayout(this).apply {
+            setBackgroundColor(uiColors.paper)
+            clipChildren = true
+            addView(
+                scroll,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(edgeRoot) { view, windowInsets ->
+            val safeArea = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            val padding = WindowInsetPolicy.contentPadding(
+                safeArea = InsetValues(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom),
+                ime = InsetValues(ime.left, ime.top, ime.right, ime.bottom),
+            )
+            view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        return edgeRoot
     }
 
     private fun render() {
