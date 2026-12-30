@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="probe_paper">#F4F0E7</color>
+    <color name="probe_card">#FFFDF8</color>
+    <color name="probe_ink">#123034</color>
+    <color name="probe_muted">#52666A</color>
+    <color name="probe_terracotta">#B64F3B</color>
+    <color name="probe_terracotta_dark">#873726</color>
+    <color name="probe_cream">#FFF0D8</color>
+    <color name="probe_line">#D9D3C7</color>
+    <color name="probe_warning">#8A4B00</color>
+</resources>

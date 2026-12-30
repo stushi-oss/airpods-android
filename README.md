@@ -32,6 +32,8 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 
 维护者签名 `release` 构建时，通过 `LILT_RELEASE_STORE_FILE`、`LILT_RELEASE_STORE_PASSWORD`、`LILT_RELEASE_KEY_ALIAS`、`LILT_RELEASE_KEY_PASSWORD` 四个环境变量提供自己的密钥信息，再执行 `./gradlew --no-daemon assembleRelease`；密钥和密码不进入仓库。签名构建直接输出 `app/build/outputs/apk/release/lilt-prototype-release.apk`，不设置这四个变量时 Gradle 不会使用调试密钥冒充发布签名。
 
+独立工程诊断模块 [probe](probe/) 与演示原型并存，包名 `app.airpodsandroid.probe`、minSdk 31、target/compile SDK 37。它只调用公开 Android API，进行权限/环境、绑定/Profile/路由、未过滤 BLE 原始观察、真实媒体键收发和脱敏 JSON 导出；不连接 GATT、不写耳机、不联网。调试产物为 `probe/build/outputs/apk/debug/lilt-probe-debug.apk`。实现、Android 17 AVD smoke test、Pro 3 首轮顺序与证据边界见 [probe-v1.md](docs/validation/probe-v1.md)；目前仍没有真机 AirPods 结果。
+
 ## 文档入口
 
 - [安卓可读取与控制的能力矩阵](docs/research/android-airpods-capability-matrix.md)：逐能力判断“能、可能能但有条件、不能、未知”，按 AirPods 代际与型号列出边界、失败方式、证据等级和原始来源。
