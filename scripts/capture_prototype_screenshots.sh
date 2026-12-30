@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 ADB_BIN="$ANDROID_HOME/platform-tools/adb"
-APK="$ROOT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+APK="$ROOT_DIR/app/build/outputs/apk/debug/lilt-prototype-debug.apk"
 OUT_DIR="$ROOT_DIR/docs/design/prototype-v1"
 PACKAGE="app.airpodsandroid.manager.debug"
 ACTIVITY="$PACKAGE/app.airpodsandroid.manager.MainActivity"

@@ -1,13 +1,16 @@
 package app.airpodsandroid.manager.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -16,13 +19,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.airpodsandroid.manager.ui.theme.Acid
+import app.airpodsandroid.manager.R
 import app.airpodsandroid.manager.ui.theme.Ink
+import app.airpodsandroid.manager.ui.theme.Terracotta
 
 enum class ProtoIcon {
     DEVICE,
@@ -37,7 +42,6 @@ enum class ProtoIcon {
     LOCK,
     INFO,
     CHEVRON,
-    WAVE,
 }
 
 @Composable
@@ -140,27 +144,24 @@ fun ProtoGlyph(
                 drawLine(tint, Offset(unit * 0.28f, unit * 0.4f), Offset(unit * 0.5f, unit * 0.62f), stroke, StrokeCap.Round)
                 drawLine(tint, Offset(unit * 0.5f, unit * 0.62f), Offset(unit * 0.72f, unit * 0.4f), stroke, StrokeCap.Round)
             }
-            ProtoIcon.WAVE -> {
-                drawCircle(tint, unit * 0.08f, Offset(unit * 0.5f, unit * 0.5f))
-                drawArc(tint, -55f, 110f, false, Offset(unit * 0.23f, unit * 0.23f), Size(unit * 0.54f, unit * 0.54f), style = line)
-                drawArc(tint, 125f, 110f, false, Offset(unit * 0.23f, unit * 0.23f), Size(unit * 0.54f, unit * 0.54f), style = line)
-            }
         }
     }
 }
 
 @Composable
 fun BrandMark(size: Dp = 42.dp) {
+    val shape = RoundedCornerShape(size * 0.225f)
     Box(
         modifier = Modifier
             .size(size)
-            .background(Ink, RoundedCornerShape(size * 0.32f)),
+            .clip(shape)
+            .background(Terracotta),
         contentAlignment = Alignment.Center,
     ) {
-        ProtoGlyph(
-            icon = ProtoIcon.WAVE,
-            modifier = Modifier.size(size * 0.68f),
-            tint = Acid,
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }

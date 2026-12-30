@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">耳畔管家原型</string>
+    <string name="app_name">栖声</string>
+    <string name="brand_name">栖声</string>
+    <string name="brand_auxiliary">Lilt</string>
+    <string name="brand_subtitle">AirPods 安卓管家 · 界面原型</string>
 </resources>

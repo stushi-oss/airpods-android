@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -45,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,12 +54,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
 import app.airpodsandroid.manager.PrototypeViewModel
+import app.airpodsandroid.manager.R
 import app.airpodsandroid.manager.model.FoldSnapshot
 import app.airpodsandroid.manager.model.HingeBoundsPx
 import app.airpodsandroid.manager.model.LayoutMode
@@ -82,6 +86,8 @@ import app.airpodsandroid.manager.ui.theme.Muted
 import app.airpodsandroid.manager.ui.theme.Paper
 import app.airpodsandroid.manager.ui.theme.PaperDeep
 import app.airpodsandroid.manager.ui.theme.SurfaceWarm
+import app.airpodsandroid.manager.ui.theme.Terracotta
+import app.airpodsandroid.manager.ui.theme.TerracottaInk
 import kotlin.math.roundToInt
 
 @Composable
@@ -329,6 +335,9 @@ private fun PrototypeHeader(
     horizontalPadding: Dp,
     tableDense: Boolean = false,
 ) {
+    val brandName = stringResource(R.string.brand_name)
+    val brandAuxiliary = stringResource(R.string.brand_auxiliary)
+    val brandSubtitle = stringResource(R.string.brand_subtitle)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -343,15 +352,33 @@ private fun PrototypeHeader(
         ) {
             BrandMark(if (tableDense) 36.dp else 40.dp)
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "耳畔",
-                    color = Ink,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = brandName,
+                        color = Ink,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(13.dp)
+                            .background(Terracotta, CircleShape),
+                    )
+                    Text(
+                        text = brandAuxiliary,
+                        color = TerracottaInk,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.6.sp,
+                    )
+                }
                 if (!tableDense) {
                     Text(
-                        text = "AirPods 安卓管家 · 界面原型",
+                        text = brandSubtitle,
                         color = Muted,
                         style = MaterialTheme.typography.labelMedium,
                     )

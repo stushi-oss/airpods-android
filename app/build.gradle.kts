@@ -14,8 +14,8 @@ android {
         applicationId = "app.airpodsandroid.manager"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0-prototype"
+        versionCode = 2
+        versionName = "0.2.0-prototype"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -52,6 +52,12 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = false
     }
+}
+
+// Gradle's standard output naming feeds AGP's variant APK file name, so debug is
+// emitted directly as lilt-prototype-debug.apk without a post-build rename.
+base {
+    archivesName.set("lilt-prototype")
 }
 
 kotlin {
