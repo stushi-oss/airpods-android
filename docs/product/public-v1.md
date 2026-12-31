@@ -2,6 +2,8 @@
 
 状态日期：2026-12-31。当前主产品 `:app` 版本为 `0.3.0`（`versionCode=3`），debug 包名为 `app.airpodsandroid.manager.debug`，debug 版本名为 `0.3.0-debug`；release 包名与版本名为 `app.airpodsandroid.manager`、`0.3.0`。它已把 v0.2.0 的全部模拟设备、曲目、电量、进度和听音模式逻辑移出主应用，改成 Android 无 root 公开 API 的真实读取与操作。
 
+可直接安装验收的公开能力版位于 [GitHub v0.3.0-public 预发布](https://github.com/stushi-oss/airpods-android/releases/tag/v0.3.0-public)，资产为 debug 签名的 `lilt-debug.apk`（13,338,397 字节，SHA-256 `097022694cc411dc39ba6e29744d2f467f05754f89165dbabb4281bec92ed45c`）。它没有生产发布签名，不替代维护者使用自己的 release 证书构建正式包。
+
 ## 可用范围
 
 | 能力 | v0.3.0 的真实行为 | 公开 API 与边界 |

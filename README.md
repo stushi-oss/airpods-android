@@ -10,7 +10,7 @@
 - 版本：`0.3.0`，`versionCode=3`；debug 版本名自动追加 `-debug`。
 - 调试 APK：`app/build/outputs/apk/debug/lilt-debug.apk`。
 - release APK：维护者提供 `LILT_RELEASE_STORE_FILE`、`LILT_RELEASE_STORE_PASSWORD`、`LILT_RELEASE_KEY_ALIAS`、`LILT_RELEASE_KEY_PASSWORD` 四个环境变量后，由 `assembleRelease` 输出 `app/build/outputs/apk/release/lilt-release.apk`；仓库不保存任何密钥。
-- 公开 v0.3.0 APK 尚未由本次工作发布。GitHub 上的 [v0.2.0-prototype 发布记录](https://github.com/stushi-oss/airpods-android/releases/tag/v0.2.0-prototype) 与旧证书签名 APK 只属于历史原型，不再是当前产品行为。
+- 可安装的公开能力版：[下载 `lilt-debug.apk`](https://github.com/stushi-oss/airpods-android/releases/download/v0.3.0-public/lilt-debug.apk)，或查看 [v0.3.0 发布记录](https://github.com/stushi-oss/airpods-android/releases/tag/v0.3.0-public)。这是使用 Android Debug 证书签名、供直接真机验收的预发布包；正式发布仍由维护者环境变量提供 release 签名。GitHub 上的 [v0.2.0-prototype 发布记录](https://github.com/stushi-oss/airpods-android/releases/tag/v0.2.0-prototype) 与旧证书签名 APK 只属于历史原型。
 
 当前产品范围、权限原因、状态含义、验证结果与 Pro 3 验收步骤见 [公开能力版 v0.3.0](docs/product/public-v1.md)。
 
