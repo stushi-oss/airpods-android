@@ -18,7 +18,7 @@
 
 为验证 Pro 3 的电量与听音模式能否在 Android 17 无 root 下读取，本仓库包含隔离实验模块 [`:corelab`](corelab/) 和[核心可行性报告](docs/research/pro3-core-feasibility.md)。它不属于主产品，`minSdk/targetSdk` 都是 37，只调用 Android 17 公开 L2CAP API，默认仅发送握手和通知订阅，不写听音模式、不请求密钥、无 INTERNET；所有记录只在进程内存。
 
-[下载 `lilt-corelab-debug.apk` v0.1.1](https://github.com/stushi-oss/airpods-android/releases/download/v0.1.1-corelab/lilt-corelab-debug.apk) · [实验发布记录](https://github.com/stushi-oss/airpods-android/releases/tag/v0.1.1-corelab)。这是 debug 签名的研究预发布包；真实 Pro 3 验证结果仍待采集，不能当作已可用产品。
+[下载 `lilt-corelab-debug.apk` v0.1.2](https://github.com/stushi-oss/airpods-android/releases/download/v0.1.2-corelab/lilt-corelab-debug.apk) · [实验发布记录](https://github.com/stushi-oss/airpods-android/releases/tag/v0.1.2-corelab)。这是 debug 签名的研究预发布包；真实 Pro 3 AACP 结果仍待采集，不能当作已可用产品。
 
 ## 本版实际做什么
 
