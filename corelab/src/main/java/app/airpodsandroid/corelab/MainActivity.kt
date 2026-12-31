@@ -31,6 +31,10 @@ import app.airpodsandroid.corelab.core.AapReadOnlyPackets
 import app.airpodsandroid.corelab.core.AapReadOnlyParser
 import app.airpodsandroid.corelab.core.AppleAdvertisementParser
 import app.airpodsandroid.corelab.core.InsetValues
+import app.airpodsandroid.corelab.core.PublicApiProbeRenderer
+import app.airpodsandroid.corelab.core.PublicApiStage
+import app.airpodsandroid.corelab.core.PublicL2capApiProbe
+import app.airpodsandroid.corelab.core.SafePublicApiDiagnostics
 import app.airpodsandroid.corelab.core.WindowInsetPolicy
 import java.time.Instant
 import java.util.concurrent.Executors
@@ -119,6 +123,10 @@ class MainActivity : Activity() {
             isEnabled = false
             setOnClickListener { confirmOptionalInitExt() }
         }
+        root.addView(Button(this).apply {
+            text = "公开 API 能力探测（不连接、不选设备）"
+            setOnClickListener { runPublicApiCapabilityProbe() }
+        })
         root.addView(buttonRow(
             Button(this).also { it.text = "下一个已绑定经典设备"; it.setOnClickListener { nextCandidate() } },
             Button(this).also { it.text = "断开实验"; it.setOnClickListener { stopAacp("用户停止") } },
@@ -316,7 +324,14 @@ class MainActivity : Activity() {
         }
     }
 
-    @SuppressLint("Range") // Android lint models this as 0..255; a BR/EDR PSM is a 16-bit value.
+    private fun runPublicApiCapabilityProbe() {
+        val report = PublicApiProbeRenderer.render(PublicL2capApiProbe.run())
+        addLine(aacpLines, report)
+        aacpOutput.text = aacpLines.joinToString("\n")
+        status.text = "公开 API 能力探测完成；只构造 settings，没有设备对象、权限请求或 socket connect。"
+    }
+
+    @SuppressLint("Range") // Lazily reproduce the invalid public settings call for a staged diagnostic.
     private fun startAacp() {
         if (aacpSocket != null || !connectButton.isEnabled) return
         if (missingPermissions().isNotEmpty()) {
@@ -336,26 +351,46 @@ class MainActivity : Activity() {
         }
         val generation = ++aacpGeneration
         val aapObservation = AapReadOnlyObservation()
+        val candidateNumber = candidateIndex + 1
+        val candidateCount = candidates.size
         observation = aapObservation
         connectButton.isEnabled = false
         initExtButton.apply {
             isEnabled = false
             text = "可选 InitExt（默认不发）"
         }
-        status.text = "正在用公开 createUsingSocketSettings 连接 PSM 0x1001…"
+        addLine(aacpLines, "[候选 $candidateNumber/$candidateCount · 公开 API 三阶段诊断开始]")
+        aacpOutput.text = aacpLines.joinToString("\n")
+        status.text = "候选 $candidateNumber/$candidateCount：开始 settings-build → create → connect 分阶段诊断…"
         executor.execute {
             var socket: BluetoothSocket? = null
             var terminalMessage: String? = null
+            var stage = PublicApiStage.SETTINGS_BUILD
+            var operation = "new BluetoothSocketSettings.Builder()"
             try {
-                val settings = BluetoothSocketSettings.Builder()
-                    .setSocketType(BluetoothSocket.TYPE_L2CAP)
-                    .setL2capPsm(0x1001)
-                    .setAuthenticationRequired(false)
-                    .setEncryptionRequired(false)
-                    .build()
+                val builder = BluetoothSocketSettings.Builder()
+                operation = "setSocketType(TYPE_L2CAP=3)"
+                builder.setSocketType(BluetoothSocket.TYPE_L2CAP)
+                operation = "setL2capPsm(0x1001)"
+                builder.setL2capPsm(0x1001)
+                operation = "setAuthenticationRequired(false)"
+                builder.setAuthenticationRequired(false)
+                operation = "setEncryptionRequired(false)"
+                builder.setEncryptionRequired(false)
+                operation = "build()"
+                val settings = builder.build()
+
+                stage = PublicApiStage.CREATE_SOCKET
+                operation = "device.createUsingSocketSettings(settings)"
                 socket = device.createUsingSocketSettings(settings)
                 aacpSocket = socket
+
+                stage = PublicApiStage.CONNECT
+                operation = "BluetoothSocket.connect()"
                 socket.connect()
+
+                stage = PublicApiStage.READ_ONLY_EXCHANGE
+                operation = "write(handshake, notification subscriptions)"
                 uiStatus(generation, "PSM 0x1001 已连通；只发默认握手与通知订阅，InitExt 保持未发。")
                 socket.outputStream.apply {
                     AapReadOnlyPackets.defaultOutbound().forEach(::write)
@@ -389,17 +424,14 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-            } catch (error: SecurityException) {
-                terminalMessage = "失败：系统拒绝公开 L2CAP socket 权限。"
-                uiStatus(generation, terminalMessage)
-            } catch (error: IllegalArgumentException) {
-                terminalMessage = "失败：公开 L2CAP 参数被拒绝。"
-                uiStatus(generation, terminalMessage)
-            } catch (error: java.io.IOException) {
-                terminalMessage = "失败：L2CAP I/O ${error.javaClass.simpleName}（未显示可能含标识的异常文本）。"
-                uiStatus(generation, terminalMessage)
-            } catch (error: RuntimeException) {
-                terminalMessage = "失败：运行时异常 ${error.javaClass.simpleName}。"
+            } catch (error: Exception) {
+                val failure = SafePublicApiDiagnostics.capture(stage, operation, error)
+                terminalMessage = "失败：${failure.stage.label} / ${failure.operation}，" +
+                    "${failure.exceptionType}（${failure.classificationCode}）。"
+                addLine(aacpLines, failure.display(candidateNumber, candidateCount))
+                runOnUiThread {
+                    if (generation == aacpGeneration) aacpOutput.text = aacpLines.joinToString("\n")
+                }
                 uiStatus(generation, terminalMessage)
             } finally {
                 try {

@@ -4,11 +4,11 @@
 
 ## 结论先行
 
-**owner 的“Android 17 无 root 普通 APK”路线现在已有可执行证据，但最终一格仍要由本机 Pro 3 实测补齐。** Android 17／API 37 的公开 SDK 已增加 `BluetoothSocketSettings`、`BluetoothSocket.TYPE_L2CAP`、`BluetoothSocketSettings.Builder.setL2capPsm(int)` 和 `BluetoothDevice.createUsingSocketSettings(...)`。CAPod 最新 main 优先通过这组公开 API 打开经典 L2CAP PSM `0x1001`，并有 Android 17 上 Pixel 10 Pro、GrapheneOS Pixel 8 Pro、Samsung One UI 9、vivo OriginOS 7、Motorola、Nothing 等工作报告；其中多个报告明确是 Pro 3，且 CAPod 的固定测试源码含 Pixel 8／Android 17 Beta／A3064 的真实 AACP 电量、入耳和听音模式回读。LibrePods 最新 main 仍以反射隐藏构造器为主，因此它自己的源码不能回答 API 37 新增公开入口；不能继续把旧结论“所有上游都只能反射”套到这里。
+**结论更正（2026-12-31，owner Honor Android 17 真机之后）：公开 API 37 不能创建 AACP 所需的经典 BR/EDR L2CAP PSM `0x1001`。** API 37 确实公开了 `BluetoothSocketSettings`、`TYPE_L2CAP` 常量、`setL2capPsm(int)` 与 `createUsingSocketSettings(...)` 的名字，但 AOSP `android-17.0.0_r2` 实现把不同契约拆开了：`setSocketType` 只接受 `TYPE_RFCOMM(1)` 或 `TYPE_LE(4)`，公开 `setL2capPsm` 只接受 128–255 且只用于 LE socket，`createUsingSocketSettings` 也只初始化 RFCOMM／LE。经典 PSM `0x1001` 的 `createL2capSocket/createInsecureL2capSocket` 仍是 `@Hide`。因此旧的“API 37 公开入口可直接做 AACP”判断错误，不能再把该入口列为 MIT 主 APK 的可行路线。
 
-还缺的证据只有一条：**在 owner 的 Android 17 手机上用普通安装的 `:corelab`，对一个已绑定、没有其他 AACP 应用占用的 Pro 3，公开 PSM `0x1001` 成功连上并回读至少一个合法电量／入耳／当前模式包，同时与 Apple 显示或耳机物理按键结果相符。** 这是一条 E1 真机记录；AVD 没有射频、配对或 Apple 真值，不能替代。若这一格失败，下一步是在另一台 AOSP 17 基线设备上重复，或先把失败稳定在“socket connect／握手无回应／有回应但无目标通知”之一，而不是给主 APK 加 root。
+owner 的 Honor Android 17 真机分别尝试候选 1/2 与 2/2，两次都在 `:corelab` v0.1.2 的聚合 IAE catch 显示“公开 L2CAP 参数被拒绝”。AOSP 参考实现决定性地拒绝在 settings 链的**第一个** `Builder.setSocketType(TYPE_L2CAP=3)`，发生在 `setL2capPsm(0x1001)`、`createUsingSocketSettings`、`connect` 和任何候选设备参与之前。因而两次相同 IAE 与选哪副耳机、型号、固件、ACL、耳机身份或 Honor 蓝牙栈能否建立隐藏经典 L2CAP 无关；它只证明公开 settings 契约在创建设备 socket 前已经拒绝，不能据此判定 Honor ROM 的经典 L2CAP 能力或该 Pro 3 身份。v0.1.3 的 API 37 AVD 无设备探测和真机阶段输出用于固定这条边界。
 
-**2026-12-31 的首份 owner 手机截图只完成了 BLE 负结果取证。** 共见 212 条 Apple payload，但最强的 A1 是 `07 11 06 ...` 非公开状态变体，固定 CAPod／OpenPods／LibrePods 都不会把它解成型号或电量；其他 type `0x10/0x12` 也不被这三套状态解码器接受。RSSI 最强不能代替型号识别。AACP 区仍无基线回读，候选 1/2 的尝试结果也还没有出现，所以该截图不证明 Pro 3 身份、BLE 电量或 AACP 失败，只缩小了下一轮应采集什么。
+**2026-12-31 的 owner 手机 BLE 截图仍是负样本。** 共见 212 条 Apple payload，但最强的 A1 是 `07 11 06 ...` 非公开状态变体，固定 CAPod／OpenPods／LibrePods 都不会把它解成型号或电量；其他 type `0x10/0x12` 也不被这三套状态解码器接受。RSSI 最强不能代替型号识别。结合两次公开 settings 拒绝，不能把缺少 AACP 输出解释成“候选选错”或“耳机没有回应”。
 
 BLE 电量另有一条较弱的路径：CAPod 固定提交的 Pro 3 公开测试样本、Live BLE 日志和 OpenPods/LibrePods 的旧 27 字节算法都支持**无密钥粗读**是一个可复现候选。它通常只有 10% 档，不能可靠关联轮换地址；若使用 AACP 下发的 IRK 验证地址、ENC_KEY 解最后 16 字节，可得到更强的归属和细粒度电量，但两者不是公开蓝牙配对 API 会交给第三方应用的材料。第一轮不收集密钥。
 
@@ -73,29 +73,35 @@ CAPod 固定提交的 `ProximityPairing.kt` 与 `AirPodsGen4Test.kt` 还固定�
 
 ## 2. 听音模式控制通道：公开 API、系统栈与权限
 
-### Android 17 可以合法调用的入口
+### API 37 公开契约：名字可见不等于支持经典 PSM
 
-本机两份 API 37 stub 的公开签名均包含：
+AOSP `android-17.0.0_r2` 的 `BluetoothSocketSettings.java` 是决定性来源：
 
-- `android.bluetooth.BluetoothSocket.TYPE_L2CAP`；
-- `BluetoothSocketSettings.Builder.setSocketType(int)`、`setL2capPsm(int)`、`setAuthenticationRequired(boolean)`、`setEncryptionRequired(boolean)`；
-- `BluetoothDevice.createUsingSocketSettings(BluetoothSocketSettings)`。
+- `BluetoothSocket.TYPE_L2CAP = 3` 是公开常量，但 `Builder.setSocketType(int)` 的校验只允许 `TYPE_RFCOMM = 1` 或 `TYPE_LE = 4`；传 3 立即抛 `IllegalArgumentException`。
+- `Builder.setL2capPsm(int)` 的注解与检查均为 `128..255`，文档明确“仅用于 `TYPE_LE` socket”，这是 LE L2CAP/SPSM 小范围，不是经典 BR/EDR 的 16 位 PSM `0x1001`。
+- `BluetoothDevice.createUsingSocketSettings` 的文档和分支只覆盖 RFCOMM UUID 或 `TYPE_LE + 128..255 PSM`，没有 `TYPE_L2CAP` 的合法 settings 来源。
+- `BluetoothDevice.createL2capSocket(int)` 与 `createInsecureL2capSocket(int)` 保留 `@Hide`，其源码注释的 `1..2^16` 才是经典 PSM 范围；公开应用要走到这里需要隐藏 API exemption／反射或系统组件身份。
 
-CAPod 的 `L2capSocketFactory` 先尝试这组 API，再尝试旧 `createInsecureL2capSocket` 隐藏回退；它虽然用反射调用以兼容旧 SDK，文件注释和错误分类明确把前者标为 API 37 公开路径。`:corelab` 直接编译公开方法，没有反射、JNI、hidden API exemption、Xposed、Shizuku 或 root。调用需要 `BLUETOOTH_CONNECT` 运行时权限；扫描还需 `BLUETOOTH_SCAN`，本实验为不截断 Apple AD 同时声明并请求粗略／精确位置权限，但不读取位置值，也不声明 `neverForLocation`。
+本机 lint 的 `setL2capPsm(0x1001)` `Range` 报错因此是正确契约提示；先前把它压成“lint 误判”并直接调用是实验室错误。v0.1.3 只把该无效调用作为带标注的诊断输入，分阶段证明它在哪里失败。
 
-LibrePods 固定版本仍通过 `BluetoothSocket.declaredConstructors` 尝试多种 PSM 构造器，JNI 调 `VMRuntime.setHiddenApiExemptions`，并申请 `BLUETOOTH_PRIVILEGED` 等特权用于系统设置融合、断开或 VendorID 功能。VendorID／Apple 身份伪装仍需要 root/Xposed，但**基础 AACP 读数和普通模式控制不必与 VendorID 功能捆绑**。其 README 与 #487 的维护者回复指出：旧 Fluoride／部分 ROM 的经典 L2CAP 通道模式问题已进 AOSP，Android 17 是修复基线；Pixel、GrapheneOS、One UI 9 等陆续报告成功，未升级底层的旧 ROM 仍失败。
+CAPod 固定 `L2capSocketFactory` 的注释称先走“API 37 public”，但它传的正是 `TYPE_L2CAP=3 + psm 0x1001`；源码 catch 甚至写了“does not support TYPE_L2CAP”，随后回退 `HiddenApiBypass` → `createInsecureL2capSocket`。所以 CAPod 在 Pixel/GrapheneOS 等上的 AACP 成功不能算公开 API 成功；实际连通来自非公开回退。LibrePods 更直接，只走隐藏构造器与 native exemption。`:corelab` 没有反射、JNI、hidden exemption、Xposed、Shizuku 或 root，因此其意义是证明公开阻挡，不是绕过它。
+
+LibrePods 固定版本通过 `BluetoothSocket.declaredConstructors` 尝试多种 PSM 构造器，JNI 调 `VMRuntime.setHiddenApiExemptions`，并申请 `BLUETOOTH_PRIVILEGED` 等特权用于系统设置融合、断开或 VendorID 功能。VendorID／Apple 身份伪装仍需要 root/Xposed，但**隐藏 API 的基础 AACP 读写不必与 VendorID 功能捆绑**。其 README 与 #487 的维护者回复指出：旧 Fluoride／部分 ROM 的经典 L2CAP 通道模式问题已进 AOSP，Android 17 是修复基线；属于系统栈兼容性，不代表公开 Java API 新增了 BR/EDR socket。
+
+CAPod #215 也早已记录：把 `0x1001` 交给公开 LE 方法会在 `L2CA_RegisterLECoc` 报 “Invalid BLE PSM”，之后只能反射隐藏 `createInsecureL2capSocket`；该贴指出非公开 BR/EDR raw L2CAP 长期不是第三方公开能力。新 API 37 的公开 settings 只增加了 RFCOMM／LE 配置方式，没有补上经典 Apple PSM 入口。
 
 ### 按手机范围的证据
 
 | 范围 | Android 17／普通无 root 证据 | 能说明什么 |
 | --- | --- | --- |
-| Google Pixel | LibrePods #690：Pixel 10 Pro、A17、Pro 3 `A3065`、Play 非 root/no-Xposed；直接切换听音模式成功，物理长按另有重连竞态。#538：Pixel 10 Pro XL A17 QPR2 工作；GrapheneOS Pixel 8 Pro A17 + Pro 3 工作。CAPod 测试记录 Pixel 8、A17 Beta、A3064 的真实 AACP 捕获。 | Pixel 17 是当前最强的 A 级公开 API＋B/C 级真机成功组合；仍不替代 owner 的具体 build。 |
-| Samsung One UI 9 | #538：S25 Ultra／One UI 9.0／A17 工作并有重复确认；#1023：Z Fold 7／A17／Pro 3／非 root，左耳“听音模式”工作，失败项是数字助手。#860：CAPod 可在 S24 Ultra／A17 连接 Pro 3，LibrePods 当时因另一应用占用而不识别。 | A17 修复开始覆盖三星；只能有一个 AACP 持有者，安装多个实验应用会制造假失败。 |
-| 其他非 Google ROM | #538：vivo X Fold6／OriginOS 7／Pro 3 报告可直接切 ANC；Motorola Razr Ultra、Nothing Phone 4a Pro 的 A17 build 有工作报告。#700：Motorola Evolution X A17 + root/Xposed 的 VendorID hook 导致断连，去掉该 hook 后基础功能稳定。 | Android 17 级基线不限于 Pixel；高版本号不等于 ROM 已合入修复，VendorID 是另一层风险。 |
+| Google Pixel | LibrePods #690：Pixel 10 Pro、A17、Pro 3 `A3065`、Play 非 root/no-Xposed；直接切换听音模式成功，物理长按另有重连竞态。#538：Pixel 10 Pro XL A17 QPR2 工作；GrapheneOS Pixel 8 Pro A17 + Pro 3 工作。CAPod 测试记录 Pixel 8、A17 Beta、A3064 的真实 AACP 捕获。 | 这些是**非公开 socket 回退 + 已修复系统栈**的成功，不是公开 `BluetoothSocketSettings` 允许 BR/EDR；仍不替代 owner 的具体 build。 |
+| Samsung One UI 9 | #538：S25 Ultra／One UI 9.0／A17 工作并有重复确认；#1023：Z Fold 7／A17／Pro 3／非 root，左耳“听音模式”工作，失败项是数字助手。#860：CAPod 可在 S24 Ultra／A17 连接 Pro 3，LibrePods 当时因另一应用占用而不识别。 | 证明隐藏回退在相应系统栈可通；不改变公开 API 拒绝，也不能用来预测 Honor。 |
+| 其他非 Google ROM | #538：vivo X Fold6／OriginOS 7／Pro 3 报告可直接切 ANC；Motorola Razr Ultra、Nothing Phone 4a Pro 的 A17 build 有工作报告。#700：Motorola Evolution X A17 + root/Xposed 的 VendorID hook 导致断连，去掉该 hook 后基础功能稳定。 | Android 17 修复不限于 Pixel；成功应用使用非公开回退。高版本号不等于 ROM 已合入修复，VendorID 是另一层风险。 |
+| Honor／MagicOS Android 17 | owner 真机两次尝试候选 1/2、2/2，均在公开 settings 聚合 IAE；v0.1.3 的 AOSP API 37 无设备探测进一步定位到 `setSocketType(TYPE_L2CAP)`。CAPod/LibrePods 固定 issue 检索未找到 Honor／MagicOS 专属的公开 `BluetoothSocketSettings` 兼容报告，宣称的 Android 17 支持均指隐藏回退。 | 公开 settings 拒绝与 Honor ROM 的隐藏经典 L2CAP 连通性是两个问题。现无证据断言 Honor 隐藏路径成功或失败；不能把两次公开 IAE 归为耳机/候选错误。 |
 | OPPO／OnePlus／realme | #947 仅报告 OPPO A17、Pro 3、v1.0.4 不识别，未给日志／占用情况；#538 的 vivo OriginOS 7 是成功。 | 不把 OPPO A17 一概判失败；先排除另一 AACP 应用、再取本机错误层。OEM 内置电池／入耳支持不等于开放 ANC。 |
 | 模拟器／无真实配对 | 本轮 AVD API 37 可启动 `:corelab`，无已绑定经典设备、零 Apple payload；`:probe` AVD 同样零样本。 | 仅证明权限、启动和失败态可复现，不证明系统栈能对 Pro 3 建链。 |
 
-因此要分开三件事：**协议层**的 AACP 握手、通知、`0x09` 控制包已被公开捕获；**系统栈**在带有 AOSP 修复的 Android 17 上能建立经典 L2CAP，普通 APK 可由 API 37 公开入口创建 socket；**root／Xposed**主要仍用于 VendorID 身份伪装、旧系统补丁、系统电池融合和受保护 profile 操作。owner 的首轮不需要它们。
+因此要分开三件事：**协议层**的 AACP 握手、通知、`0x09` 控制包已被捕获；**系统栈**在带有 AOSP 修复的 Android 17 上可经隐藏经典 L2CAP socket 与 Apple 互通；**公开 SDK**没有给普通应用这个 BR/EDR socket 入口。即使不用 root/Xposed，像 CAPod 这样的独立研究 APK 仍通过 hidden API exemption／反射调用 `@Hide createInsecureL2capSocket`，这是与“只用公开 API”不同的合规与产品边界。Lilt MIT 路线不能把这层偷偷搬进 corelab/main。
 
 ## 3. Pro 3 的电量、入耳与听音模式
 
@@ -152,10 +158,10 @@ CAPod 当前 `PodModel.AIRPODS_PRO3` 和 LibrePods `AirPodsPro3` 都把耳塞型
 | 能力 | 可能机制 | Android／OEM／权限 | Pro 3 证据等级（本轮） | 当前结论 | 最小验证 |
 | --- | --- | --- | --- | --- | --- |
 | 广播电量 | 无密钥 27 字节公开 nibble；或 AACP 密钥后的加密增强 | 公开 BLE API；`BLUETOOTH_SCAN`；不声明 `neverForLocation` 时准备位置权限；适用于可携带 AOSP 17 修复或至少能接收 BLE 的 ROM，BLE 本身不等同 AACP 修复 | **B+C**：CAPod 固定公开 Pro 3 样本与 Live BLE 日志；OpenPods 公开 Pro3 问题与型号；本仓库 **D** 工具，AVD 无样本，无 E | **可行候选**：无 root 可粗读；完整百分比和地址归属需更多证据／密钥；不是稳定标准 API | `:corelab` 或 `:probe` 收至少 3 条 payload，覆盖已知模式／入耳变化，与 Apple 同时核对 |
-| AACP 电量 | `createUsingSocketSettings` → PSM `0x1001` → 握手和通知订阅 → opcode `0x04`；`0x4D` InitExt 是待验证的可选会话步骤 | Android 17 公开 API；`BLUETOOTH_CONNECT`；AOSP 17 基线及已报告 OEM；无 root | **A1+B+C+D**：SDK stub、CAPod 真实 A17 Beta/Pro3 测试与多 ROM 报告，但这些捕获都发生在常规 InitExt 之后；本仓库 APK 已构建／启动但 **无 E** | **通道可行，优先验证**；首次／后续通知是否依赖 `0x4D` 未知；可有完整百分比、充电和优化充电；只允许一个持有者，非目标包可能含敏感信息 | `:corelab` 默认未发 InitExt 的基线，记录“socket 连通”、合法 `0x04` 回读及后续变化；基线不足时再分离补发一次并保留时间顺序 |
-| 入耳 | AACP opcode `0x06`；BLE 广播 bit 5/6 与 bit 1/3 | 同 AACP；BLE 无密钥权限更小 | AACP **B+C** 有 Pro3 真实样本；BLE **B+C** 但来源对 bit 6 映射有分歧 | **AACP 可行**；BLE 仅候选，现代／旧式同时保留 | 取一只／两只，核对 AACP 主副 placement；BLE 同时显示两套映射 |
-| 当前模式读取 | AACP 控制回读 `0x09/0x0D`；BLE 不包含听音模式 | 同 AACP，公开 API 17 | **A1+B+C**，Pro3 真实样本含 2/3/4；多 ROM 应用报告 | **可行，优先验证**；写入前必须有此回读 | 在 Apple／物理长按设三种已知模式，每次读回；核对稳定与延迟 |
-| 模式切换 | 发 `0x09/0x0D {1,2,3,4}`；Off 另受 `0x34` 控制 | 同 AACP；无需 VendorID/root | **B+C**：Pro3 真实捕获及听感验证、Pixel 17 rootless 和 vivo 报告；本仓库未写，无 E | **上游已证明值 2/3/4 可做，Off 有条件；先只读**。部分固件有 Adaptive→Off 假回显，不能自动重试 | 只读成功且可恢复后，一次只写一个已知不同且非 Off 的模式，等 3–5 秒，物理按键／Apple 恢复并三方核对 |
+| AACP 电量 | 隐藏经典 L2CAP `@Hide createInsecureL2capSocket` → PSM `0x1001` → 握手和通知订阅 → opcode `0x04`；公开 settings 不接受此组合 | 需 hidden API exemption／反射或系统组件；CAPod 可无 root 但非公开；MIT 公开 API 应用在 settings-build 即拒绝 | **A1+B+C+D**：AOSP 源码与 Android17 AVD 正负对照、CAPod 实际走隐藏回退的真实 Pro3 测试、owner 公开设置拒绝 | **协议与系统栈可经非公开路径做；MIT 公开路径不可行**。`0x4D` 依赖未知只在 socket 建立后才有意义 | v0.1.3 阶段诊断只证明公开阻挡；Honor 兼容性须另用 GPL CAPod/独立专用 lab，不在主 APK 加 hidden/root |
+| 入耳 | AACP opcode `0x06`；BLE 广播 bit 5/6 与 bit 1/3 | AACP 同上的非公开传输阻挡；BLE 公开扫描只需 `BLUETOOTH_SCAN` | AACP 上游 **B+C**；BLE **B+C** 但映射有分歧；owner BLE 负样本 | **公开 AACP 读取不可达**；BLE 仅候选，现代／旧式同时保留 | 公开 BLE 继续候选实测；AACP 由独立隐藏 API 研究路线另评 |
+| 当前模式读取 | AACP 控制回读 `0x09/0x0D`；BLE 不包含听音模式 | 同 AACP，公开 API 37 不能创建所需 socket | **A1+B+C+D**：Pro3 上游真实样本成立，但 owner/AVD 公开路径在创建前失败 | **上游隐藏路径可行；MIT 公开 APK 不可达** | 不用继续切换 corelab 候选来证明公开设置；若另批 hidden lab，再按基线取 raw 回读 |
+| 模式切换 | 隐藏 AACP 上发 `0x09/0x0D {1,2,3,4}`；Off 另受 `0x34` 控制 | 同 AACP；非公开传输是前置门槛，VendorID 不是基础模式门槛 | **B+C**：Pro3 真实捕获及听感验证来自隐藏回退；公开 API 本仓库未发任何模式，owner 在 settings 层拒绝 | **协议层上游可做，公开 MIT 产品路线被 API 阻挡**；Off/Adaptive 回显风险仍在但非本轮原因 | 仅在获准独立 hidden 研究环境且只读成功后，一次单字段写入；当前 corelab 不写 |
 
 ## 最小可复现实验
 
@@ -164,10 +170,11 @@ CAPod 当前 `PodModel.AIRPODS_PRO3` 和 LibrePods `AirPodsPro3` 都把耳塞型
 隔离模块 [`:corelab`](../../corelab/README.md) 使用 `minSdk=37`、`targetSdk=37`，包名 `app.airpodsandroid.corelab`，不参与 `:app` 产品界面、发布或依赖。它在同一屏提供：
 
 1. 无厂商过滤的公开 BLE 扫描；只显示 Apple payload 的匿名别名、RSSI、时间、payload hex、保守候选；不显示本地名或地址。
-2. 只调用公开 `BluetoothSocketSettings`／`createUsingSocketSettings` 的 AACP 实验；默认只发 1 个握手和 2 个通知订阅并进入“未发 InitExt”的基线阶段。`0x4D` 是单独的手动可选步骤：按钮默认禁用，socket 与默认基线就绪后才可点击，弹出确认，当前会话最多一次；事件行和状态结论始终标注它发生在可选步骤之前还是之后。不请求 `0x30/0x31`，不写 `0x09`。
-3. 只解码安全白名单：`0x04` 电量、`0x06` 入耳、`0x09/0x0D` 当前模式、握手回应；其他包（可能含 MAC、序列号、密钥）只显示 opcode 和长度，包体不进入 UI 状态或内存缓冲。单独的纯状态机把基线目标、补发后目标、AACP 有回应无目标、无任何回应分开。
-4. 无 INTERNET、文件、导出、备份、麦克风或特权权限；状态只在进程内存，退出即丢。
-5. 与 `:probe` 一样使用 edge-to-edge 根视图并消费 `statusBars/displayCutout/navigationBars/IME` insets；外层与滚动容器都裁剪到安全视口，标题、按钮和滚动内容不会进入系统栏。v0.1.1 在同一 API 37 AVD 中把标题 bounds 从 `[52,63][1028,143]` 移到 `[52,195][1028,275]`，记录了修复前后差异；这仍只是 D。
+2. v0.1.3 增加无设备公开 API 探测：在内存中分别试 `setSocketType(TYPE_L2CAP=3)`、`setL2capPsm(0x1001)`，再用 `TYPE_LE + PSM 129 + build()` 正对照；它不取权限、不选耳机、不创建 socket。连接实验则逐项标记 settings-build 的五个方法，之后才进入 `createUsingSocketSettings`、`connect` 和连接后的只读收发；只显示阶段、方法、异常类型和稳定分类码，不显示原始异常文本。
+3. 若未来使用获准的独立 hidden API 实验环境且 socket 真的建立，既有默认只读约束仍保留：只发 1 个握手和 2 个通知订阅；`0x4D` 默认禁用，仅用户确认后当前会话最多一次，事件按之前／之后标注。不请求 `0x30/0x31`，不写 `0x09`。当前公开 corelab 预期在 settings-build 结束，不会触达这些包。
+4. 只解码安全白名单：`0x04` 电量、`0x06` 入耳、`0x09/0x0D` 当前模式、握手回应；其他包（可能含 MAC、序列号、密钥）只显示 opcode 和长度，包体不进入 UI 状态或内存缓冲。单独的纯状态机把基线目标、补发后目标、AACP 有回应无目标、无任何回应分开。
+5. 无 INTERNET、文件、导出、备份、麦克风或特权权限；状态只在进程内存，退出即丢。
+6. 与 `:probe` 一样使用 edge-to-edge 根视图并消费 `statusBars/displayCutout/navigationBars/IME` insets；外层与滚动容器都裁剪到安全视口，标题、按钮和滚动内容不会进入系统栏。v0.1.1 在同一 API 37 AVD 中把标题 bounds 从 `[52,63][1028,143]` 移到 `[52,195][1028,275]`，记录了修复前后差异；这仍只是 D。
 
 构建与检查：
 
@@ -177,24 +184,22 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 ./gradlew --no-daemon :corelab:testDebugUnitTest :corelab:lintDebug :corelab:assembleDebug
 ```
 
-产物是 `corelab/build/outputs/apk/debug/lilt-corelab-debug.apk`。本轮 API 37 AVD 安装冷启动成功，UI 显示“等待权限”、无已绑定设备；授予权限后启动扫描、等待后停止，显示“共见 0 条 Apple payload”，没有伪造样本。截图见 [AVD 失败态](../validation/corelab-v1/avd-no-samples.png)，记录见 [corelab-v1.md](../validation/corelab-v1.md)。这仍是 D，不是 E。v0.1.2 额外把安全握手回应的 raw bytes 显示在默认基线事件中，供下一份 owner 真机证据留存。
+产物是 `corelab/build/outputs/apk/debug/lilt-corelab-debug.apk`。本轮 API 37 AVD 安装冷启动成功，UI 显示权限已授予、无已绑定设备；授予权限后启动扫描、等待后停止，显示“共见 0 条 Apple payload”，没有伪造样本。v0.1.3 在无候选设备、无权限请求、无 socket connect 的 AVD 探测中实际得到：`setSocketType(TYPE_L2CAP=3)` → `IllegalArgumentException / INVALID_ARGUMENT`；`setL2capPsm(0x1001)` → `IllegalArgumentException / INVALID_ARGUMENT`；`TYPE_LE + PSM 129 + build()` → `ACCEPTED`。截图见 [公开 API 探测](../validation/corelab-v1/aosp17-public-l2cap-probe.png)，记录见 [corelab-v1.md](../validation/corelab-v1.md)。这是 D 级 Android17 参考实现契约证据，不是 Honor 或 Pro 3 真机互操作。
 
 ### owner 手机上最少要采集什么
 
-1. **环境一行：** 手机厂商／型号、Android `release`、SDK、build fingerprint 或 ROM 版本、安全补丁；确认未 root、无 LSPosed。先卸载或停用 CAPod、LibrePods、EveryPods 等其他 AACP 应用，避免“只能一个持有者”的假失败。记录 AirPods 型号（如 `A3065`）和 Apple 设置里显示的固件原文，不记录序列号。
-2. **BLE 三组真值：** Apple 端记下左右／盒电量、充电、是否在耳和盒盖；建议覆盖“双耳在耳 ANC”“双耳在耳通透／自适应”“一耳在盒”或盒开。`:corelab` 停止扫描时至少留 3 条匿名 Apple payload，优先能看到入耳／主耳翻转或盒值变化；保留原始 payload，不用别型号补齐。
-3. **候选 1/2 的默认 AACP 基线：** 正常系统配对并保持音频连接。`:corelab` 保持选中候选 1/2，按“只读握手并订阅通知”，**先不碰可选 InitExt**；记录 socket 创建／连接是否成功、所有“默认基线 · 未发 InitExt”事件、握手回应的原始安全包（`01 00 ...`，v0.1.2 显示 `raw:`）、其他 AACP 回应，以及合法的 `0x04` 电量、`0x06` 入耳、`0x09 00 0D` 模式原始安全包。等待后点“断开实验”，再点一次“下一个已绑定经典设备”确认选中候选 2/2，对第二对象重复。两个候选分别给出结果，不把候选次序、BLE 别名或同属 Apple 厂商当作耳机身份；两者可能并非同一副耳机。
-4. **基线段的变化：** 对出现合法模式／入耳回读的候选，用物理按键切换一次已知模式或取下一耳，观察是否在仍未发 `0x4D` 的情况下收到第二次变化；事件应仍在“默认基线”。一帧只证明首次出现，第二次变化才支持后续更新也不依赖 `0x4D`。
-5. **仅在基线不足时追加诊断：** 若 socket 连上却无目标状态，先保留是否已经有握手回应或其他 AACP 协议回应；然后才手动确认补发一次 `0x4D`。补发后才出现的目标只能标“时间关联”，仍需重复或 HCI 因果验证；补发后仍无目标、或从头没有任何回应，要分别保留失败阶段。不要把可选步骤当成功快捷方式；若基线已回读，按钮会禁用。
-6. **对照与版本：** 每个读数与 Apple 显示或可靠物理按键对照，记 app／corelab commit、APK SHA-256、时间窗、所选候选序号、是否曾手动补发 `0x4D` 和结果。若要升级到可提交的 E1，另取一份原始 HCI snoop/bugreport；原始 MAC、密钥和序列号留在仓库外，公开记录只含别名、相关安全包和长度。
+1. **Honor 环境与最小阶段证据：** 记录 Honor 型号、MagicOS/ROM build、Android release/SDK、安全补丁、未 root/无 Xposed。安装 v0.1.3 后先按无设备“公开 API 能力探测”；预期两项非法参数都 `REJECTED`、LE 正对照 `ACCEPTED`。候选 1/2 与 2/2 已各自触发同一聚合 IAE，不必为了公开 API 再切换耳机；若重跑以留 v0.1.3 证据，每行应明确 `settings-build / setSocketType(TYPE_L2CAP=3)`，即可停止，不能归为候选或耳机身份问题。只有输出真的出现 `createUsingSocketSettings` 或 `connect` 阶段，才进入下一层分析。
+2. **Honor 隐藏栈兼容性另测：** 若业务要判断 MagicOS 17 的系统栈能否走经典 PSM `0x1001`，必须用明确接受 GPL/hidden API 的独立 CAPod 或获批专用 hidden 研究包；Lilt MIT corelab 不切换过去。该类实验要看 socket 是否建立、握手回应、`0x04/0x06/0x09 0D`，与公开 settings 拒绝是两个独立结论；目前本研究没有 Honor hidden 路径成功或失败证据。
+3. **BLE 真值与证据：** 继续使用公开 BLE。Apple 端记下左右／盒电量、充电、是否在耳、盒盖与模式；匿名 payload 只有在出现公开 `07 19 01 27 20 ...` 且与 Apple 真值一致时才是 Pro3 候选证据。当前 `07 11 06 ...` 与 `0x10/0x12` 负样本保持未知。
+4. **若未来获准 hidden 只读实验室：** 仍先测默认握手／订阅，不发 `0x4D`；出现合法数据后映射到四个安全包 `ConnectResponse(01 00...)`、`0x04`、`0x06`、`0x09 00 0D`。原始 MAC、密钥和序列号留在仓库外；补发 InitExt 与物理变化只在独立阶段观察。
 
 ### 只有只读成功后，才设计写试验
 
-停止条件很具体：收到合法电量、入耳和当前模式回读；用户已在耳机上选中一个可恢复的非 Off 模式；Apple 或物理按键能切回来。下一版仍应是隔离 lab，只增加一个字段：先选 ANC／通透中与当前不同的一项，发送一次 `0D 02` 或 `0D 03`，不自动重试，不与 `0x34` 或其他字段并发。若本轮刚手动补发过 `0x4D`，先断开重开一个默认基线会话并重新确认回读，避免把会话初始化、写入和恢复混在同一次观察中。等 3–5 秒，读控制回显、听感、Apple 后续显示和物理按键；无变化、断链、重复 Off 回显都停止并物理长按／Apple 恢复。Off 需单列先读 `0x34`、备份并一次只改该开关；Adaptive 的假 Off 回显未定案，不进入首个写入。
+这一节只适用于未来获批、明确接受隐藏 API／GPL 边界的独立研究环境；当前公开 corelab 到不了这一步，也不得为到达它而加反射或 root。停止条件很具体：收到合法电量、入耳和当前模式回读；用户已在耳机上选中一个可恢复的非 Off 模式；Apple 或物理按键能切回来。下一版仍应是隔离 lab，只增加一个字段：先选 ANC／通透中与当前不同的一项，发送一次 `0D 02` 或 `0D 03`，不自动重试，不与 `0x34` 或其他字段并发。若本轮刚手动补发过 `0x4D`，先断开重开一个默认基线会话并重新确认回读，避免把会话初始化、写入和恢复混在同一次观察中。等 3–5 秒，读控制回显、听感、Apple 后续显示和物理按键；无变化、断链、重复 Off 回显都停止并物理长按／Apple 恢复。Off 需单列先读 `0x34`、备份并一次只改该开关；Adaptive 的假 Off 回显未定案，不进入首个写入。
 
 ## 许可证与分发边界
 
-LibrePods、OpenPods、CAPod 都是 GPL-3.0，CAPod 中基于 LSPosed HiddenApiBypass 的局部又带 Apache-2.0 来源；不能把这些 Android 源码、native 或测试实现直接复制／链接进 MIT 的 `:app`、`:probe` 或 `:corelab`。本轮只独立实现了公开 API 调用和白名单协议事实；测试里的 27 字节公开广播是可归属的捕获数据，不含 MAC、密钥或序列号，也不是抄录一段 GPL 实现。若 owner 想快速确认设备，直接安装上游 CAPod／LibrePods 是独立运行的 GPL 应用路线，和 Lilt 主 APK 分开；若要走产品化，MIT 代码只保留 API 37 公开入口、独立编写的最小字段逻辑和合规权限。
+LibrePods、OpenPods、CAPod 都是 GPL-3.0，CAPod 中基于 LSPosed HiddenApiBypass 的局部又带 Apache-2.0 来源；不能把这些 Android 源码、native 或测试实现直接复制／链接进 MIT 的 `:app`、`:probe` 或 `:corelab`。本轮只独立实现了公开 API 调用、失败诊断和白名单协议事实；测试里的 27 字节公开广播是可归属的捕获数据，不含 MAC、密钥或序列号，也不是抄录一段 GPL 实现。若 owner 想快速判断 Honor 的隐藏 L2CAP 兼容性，可直接安装上游 CAPod／LibrePods 这类独立运行的 GPL 应用，和 Lilt 主 APK 分开；MIT 主产品的 AACP 路径目前被公开 API 阻挡，能继续产品化的是公开 BLE，而不是把 hidden bypass 搬进 corelab。
 
 ## 来源
 
@@ -202,17 +207,19 @@ LibrePods、OpenPods、CAPod 都是 GPL-3.0，CAPod 中基于 LSPosed HiddenApiB
 
 - [BluetoothSocketSettings](https://developer.android.com/reference/android/bluetooth/BluetoothSocketSettings) 与 [Builder.setL2capPsm](https://developer.android.com/reference/android/bluetooth/BluetoothSocketSettings.Builder#setL2capPsm(int))；本轮另以本机 API 37.0／37.1 `android.jar` 的 `javap -public` 核对。
 - [BluetoothDevice.createUsingSocketSettings](https://developer.android.com/reference/android/bluetooth/BluetoothDevice#createUsingSocketSettings(android.bluetooth.BluetoothSocketSettings))、[BluetoothSocket.TYPE_L2CAP](https://developer.android.com/reference/android/bluetooth/BluetoothSocket#TYPE_L2CAP)。
+- AOSP `android-17.0.0_r2` 实现：[BluetoothSocketSettings](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/tags/android-17.0.0_r2/framework/java/android/bluetooth/BluetoothSocketSettings.java)、[BluetoothDevice.createUsingSocketSettings／隐藏经典 socket 工厂](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/tags/android-17.0.0_r2/framework/java/android/bluetooth/BluetoothDevice.java)。实际校验是 `setSocketType` 仅 RFCOMM／LE、LE PSM 128..255，`@Hide createInsecureL2capSocket` 才接受经典 16 位 PSM。
 - [Android 蓝牙权限](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)、[BLE 扫描](https://developer.android.com/develop/connectivity/bluetooth/ble/find-ble-devices)。
 - [Google Issue Tracker 371713238](https://issuetracker.google.com/issues/371713238)，由 LibrePods #487 维护者回复和 CAPod #538 指向 AOSP 经典 L2CAP 修复。
 
 ### CAPod（固定 main `60e5603`）
 
-- [L2capSocketFactory](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/common/bluetooth/l2cap/L2capSocketFactory.kt#L13-L102)：公开 API 37 优先，旧版本才隐藏回退；[AapConnection](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/engine/AapConnection.kt#L75-L125) 是 PSM `0x1001` 握手、通知订阅、InitExt 与会话状态机入口；[AapDeviceProfile.encodeInitExt](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/protocol/AapDeviceProfile.kt#L48-L58) 写的是 H2+ 高级功能范围。
+- [L2capSocketFactory](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/common/bluetooth/l2cap/L2capSocketFactory.kt#L13-L102)：注释称公开 API 37 优先，但它传入不被 Builder 接受的 `TYPE_L2CAP=3 + 0x1001`，catch IAE 后实际回退 `HiddenApiBypass` → `@Hide createInsecureL2capSocket`；这解释了为何 Pixel 报告可与“公开入口拒绝”同时成立。[AapConnection](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/engine/AapConnection.kt#L75-L125) 是 socket 建立后的 PSM `0x1001` 握手、通知订阅、InitExt 与会话状态机入口；[AapDeviceProfile.encodeInitExt](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/protocol/AapDeviceProfile.kt#L48-L58) 写的是 H2+ 高级功能范围。
 - [DefaultAapDeviceProfile](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/protocol/DefaultAapDeviceProfile.kt)：握手、订阅、控制字段；[AapControlId](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/protocol/AapControlId.kt) 的 `0x0D/0x1A/0x34`。
 - [AirPodsPro3AapSessionTest](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/test/java/eu/darken/capod/pods/core/apple/aap/devices/airpods/AirPodsPro3AapSessionTest.kt)：标明真实 A3064／Pixel 8／A17 Beta 捕获，含电量、`0x06` 入耳、`0x0D` 模式与听感切换；其中也含不应扩散的敏感字段，本项目未摘录它们。
 - [ProximityPairing](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/protocol/ProximityPairing.kt)、[ApplePods](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/devices/ApplePods.kt)、[DualApplePods](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/devices/DualApplePods.kt)、[AirPodsPro3](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/devices/airpods/AirPodsPro3.kt) 和 [public fixed fixture](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/test/java/eu/darken/capod/pods/core/apple/ble/devices/airpods/AirPodsPro3Test.kt)。[PodModel.AIRPODS_PRO3](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/PodModel.kt#L307-L339) 列型号与功能表。
 - [AirPodsGen4Test 的 #603 回归帧](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/test/java/eu/darken/capod/pods/core/apple/ble/devices/airpods/AirPodsGen4Test.kt#L45-L57) 与 [CAPod #603](https://github.com/d4rken-org/capod/issues/603)：连接期 type `0x07`、非 `0x01` prefix 的邻接反例；它只支持“疑似连接期非明文变体”的上下文，不是本次 `0x06` prefix 的身份证明。
 - [ROM compatibility #538](https://github.com/d4rken-org/capod/issues/538)：AOSP 17 修复范围、Pixel／GrapheneOS／Samsung／vivo／Motorola／Nothing 报告及单持有者限制；[#598](https://github.com/d4rken-org/capod/issues/598) 的 Pro 3 Live BLE 盒盖日志；[#594](https://github.com/d4rken-org/capod/issues/594) 与 [open PR #798](https://github.com/d4rken-org/capod/pull/798) 的 Adaptive→Off 假回显风险。
+- [CAPod #215](https://github.com/d4rken-org/capod/issues/215)：公开 LE L2CAP channel 对 `0x1001` 报 “Invalid BLE PSM”，随后只能尝试隐藏 `createInsecureL2capSocket`；评论记录 Android 长期没有给普通应用 BR/EDR raw L2CAP 的公开入口。
 - [CAPod LICENSE](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/LICENSE)，GPL-3.0。
 
 ### LibrePods（固定 `89356c0`）
