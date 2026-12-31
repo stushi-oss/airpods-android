@@ -509,7 +509,7 @@ class MainActivity : Activity() {
     }
 
     private fun AapReadOnlyFrame.toDisplay(): String = when (this) {
-        is AapReadOnlyFrame.ConnectResponse -> "握手回应：status=$status，协议 $major.$minor"
+        is AapReadOnlyFrame.ConnectResponse -> "握手回应：status=$status，协议 $major.$minor\nraw: $rawHex"
         is AapReadOnlyFrame.Battery -> buildString {
             append("电量通知：")
             append(components.entries.joinToString { "${it.key} ${it.value.levelPercent}% ${it.value.statusLabel}" })

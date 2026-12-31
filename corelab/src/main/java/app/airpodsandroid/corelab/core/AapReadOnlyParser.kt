@@ -23,6 +23,7 @@ sealed interface AapReadOnlyFrame {
         val status: Int,
         val major: Int,
         val minor: Int,
+        val rawHex: String,
     ) : AapReadOnlyFrame
 
     data class Battery(
@@ -65,7 +66,12 @@ object AapReadOnlyParser {
         }
         val type = le16(value, 0)
         if (type == 0x0001 && value.size >= 18) {
-            return AapReadOnlyFrame.ConnectResponse(le16(value, 4), le16(value, 6), le16(value, 8))
+            return AapReadOnlyFrame.ConnectResponse(
+                le16(value, 4),
+                le16(value, 6),
+                le16(value, 8),
+                value.copyOf(18).toHex(),
+            )
         }
         if (type != TYPE_MESSAGE || value.size < 6) {
             return AapReadOnlyFrame.Other(

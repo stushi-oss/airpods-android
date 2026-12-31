@@ -8,6 +8,8 @@
 
 还缺的证据只有一条：**在 owner 的 Android 17 手机上用普通安装的 `:corelab`，对一个已绑定、没有其他 AACP 应用占用的 Pro 3，公开 PSM `0x1001` 成功连上并回读至少一个合法电量／入耳／当前模式包，同时与 Apple 显示或耳机物理按键结果相符。** 这是一条 E1 真机记录；AVD 没有射频、配对或 Apple 真值，不能替代。若这一格失败，下一步是在另一台 AOSP 17 基线设备上重复，或先把失败稳定在“socket connect／握手无回应／有回应但无目标通知”之一，而不是给主 APK 加 root。
 
+**2026-12-31 的首份 owner 手机截图只完成了 BLE 负结果取证。** 共见 212 条 Apple payload，但最强的 A1 是 `07 11 06 ...` 非公开状态变体，固定 CAPod／OpenPods／LibrePods 都不会把它解成型号或电量；其他 type `0x10/0x12` 也不被这三套状态解码器接受。RSSI 最强不能代替型号识别。AACP 区仍无基线回读，候选 1/2 的尝试结果也还没有出现，所以该截图不证明 Pro 3 身份、BLE 电量或 AACP 失败，只缩小了下一轮应采集什么。
+
 BLE 电量另有一条较弱的路径：CAPod 固定提交的 Pro 3 公开测试样本、Live BLE 日志和 OpenPods/LibrePods 的旧 27 字节算法都支持**无密钥粗读**是一个可复现候选。它通常只有 10% 档，不能可靠关联轮换地址；若使用 AACP 下发的 IRK 验证地址、ENC_KEY 解最后 16 字节，可得到更强的归属和细粒度电量，但两者不是公开蓝牙配对 API 会交给第三方应用的材料。第一轮不收集密钥。
 
 ## 本轮固定的审阅版本
@@ -52,7 +54,22 @@ OpenPods `Pod.parseStatus()` 只把 `0xA` 当作 100%，`0xB..0xE` 不显示；L
 - **ENC_KEY 做什么：** 解厂商 payload 最后 16 字节，得到 1% 粒度的私有电量等增强字段。CAPod/LibrePods 能在普通应用进程内做 AES 解密，root 不是数学运算的前提；前提是先从私有 AACP 得到密钥。该密钥交换本身是敏感采集，不是标准 Android 蓝牙 API。`:corelab` 明确不请求、不显示、不持久化 IRK/ENC_KEY。
 - **对 LibrePods main 的特别说明：** 其 `BLEManager.processScanResult` 目前要求扫描过滤为 27 字节，先验证 IRK，无 IRK 就返回；之后有 ENC_KEY 才解私有尾段。它的型号表也没有 Pro 3 BLE 条目。因此它是“现代受限实现”的证据，不是无密钥 Pro 3 读数的正面证据。CAPod 当前公开解析链和真实样本更适合第一轮。
 
-离线工具是 [analyze_probe_apple_adverts.py](../../scripts/analyze_probe_apple_adverts.py)。它验证 AD 长度／类型／公司 ID、导出字段相互一致性和 Continuity 记录长度；只对 `27` 字节、`07 19 01 27 20` 的候选输出字段，其他格式只保留结构观察与原始 hex。固定公开样本用于单测，自造边界样本覆盖翻转、盒内、冲突 nibble、截断 TLV 和截断 AD；不声称用未知 Pro 3 真数据验证成功。
+离线工具是 [analyze_probe_apple_adverts.py](../../scripts/analyze_probe_apple_adverts.py)。它验证 AD 长度／类型／公司 ID、导出字段相互一致性和 Continuity 记录长度；只对 `27` 字节、`07 19 01 27 20` 的候选输出字段，其他格式只保留结构观察与原始 hex。固定公开样本用于单测，自造边界样本覆盖翻转、盒内、冲突 nibble、截断 TLV 和截断 AD；owner 截图中的四种 payload 也逐字节固定成负样本，断言分类为 `unsupported_continuity_record_only`、`candidates=null`，即使 RSSI 为 -19 dBm 也不产生型号字段。不声称用未知 Pro 3 真数据验证成功。
+
+### 2026-12-31 owner 手机的真实 BLE 负样本
+
+证据保存在 [owner-probe-2026-12-31.md](../validation/owner-probe-2026-12-31.md) 及两张原截图。截图展示地址别名、RSSI、`type=1` 和 `:corelab` 已提取的 Apple manufacturer payload，但没有完整 `rawScanRecordHex`、厂商 AD 字节或原始 HCI；以下长度验证来自这些可见 payload 的 Continuity envelope，AD 结构在单测中另用合法厂商包装构造，不能冒充截图包含原始 AD。
+
+| 截图别名／RSSI | 可见 payload | Continuity 结构 | 固定实现如何对待 | 结论 |
+| --- | --- | --- | --- | --- |
+| A1，约 -19 至 -22 dBm，多次完全相同 | `07 11 06 a0 96 87 23 1e ab 62 92 56 dd 2f d9 90 18 c1 13` | type `0x07`，data length `0x11`＝17，总长 19；data prefix `0x06` | CAPod 把 type `0x07` 交给 Proximity Pairing decoder，但只接受 data length `0x19`＝25、prefix `0x01`；因此丢弃。OpenPods 与 LibrePods 还要求 27 字节／`07 19`，更不会接受它 | **确认是上游不支持的 type `0x07` 变体；不能确认它是某一种命名连接广告，更不能读取型号、电量、入耳或充电。这些位是否加密、何种加密，现有固定来源未知** |
+| A3，约 -46 至 -55 dBm | `10 07 3a 1f 4c b1 2e 8a 68` | type `0x10`，data length 7，总长 9 | CAPod Continuity 可拆出外层，但 Proximity Pairing decoder 只处理 type `0x07`；另两套只收 27 字节状态帧 | 仅保留合法 Continuity 外层与原始字节；无公开型号／电量解释 |
+| A9，约 -34 dBm | `10 05 4f 1c 35 81 7b` | type `0x10`，data length 5，总长 7 | 同上 | 同上；不能因同是 `0x10` 就把它与 A3 当同一设备 |
+| A6，-69 dBm | `12 02 00 02` | type `0x12`，data length 2，总长 4 | CAPod 外层类型不是 `0x07`；另两套长度／前缀不符 | 仅保留外层与原始字节；无型号／电量解释 |
+
+CAPod 固定提交的 `ProximityPairing.kt` 与 `AirPodsGen4Test.kt` 还固定了一个近似前例：#603 中 AirPods Gen4 连接时从 identity address 发出 `07 19 07 ...`，模型位置的字节虽碰巧像型号，后续电量／颜色却不是明文。维护者没有把这帧当第二副耳机，修复方式是拒绝所有非 `0x01` prefix 的 type `0x07`。这证明“非 `01` 的 type `0x07` 会在连接期出现且不能按公开状态解”，**不证明本次 prefix `0x06` 与 #603 的 prefix `0x07` 是同一帧型**。OpenPods `PodsStatusScanCallback` 与 LibrePods 本地过滤器也只支持旧 `07 19 01` 27 字节布局，不能补上这个空缺。
+
+因此该最强 BLE 地址不被写成 Pro 3。更强的 BLE 证据需要同一副目标耳机出现可由固定公开算法验证的 `07 19 01 27 20 ...`，或后续 AACP 基线成功先把耳机身份/回读建立起来；当前截图两者都没有。
 
 ## 2. 听音模式控制通道：公开 API、系统栈与权限
 
@@ -160,15 +177,16 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 ./gradlew --no-daemon :corelab:testDebugUnitTest :corelab:lintDebug :corelab:assembleDebug
 ```
 
-产物是 `corelab/build/outputs/apk/debug/lilt-corelab-debug.apk`。本轮 API 37 AVD 安装冷启动成功，UI 显示“等待权限”、无已绑定设备；授予权限后启动扫描、等待后停止，显示“共见 0 条 Apple payload”，没有伪造样本。截图见 [AVD 失败态](../validation/corelab-v1/avd-no-samples.png)，记录见 [corelab-v1.md](../validation/corelab-v1.md)。这仍是 D，不是 E。
+产物是 `corelab/build/outputs/apk/debug/lilt-corelab-debug.apk`。本轮 API 37 AVD 安装冷启动成功，UI 显示“等待权限”、无已绑定设备；授予权限后启动扫描、等待后停止，显示“共见 0 条 Apple payload”，没有伪造样本。截图见 [AVD 失败态](../validation/corelab-v1/avd-no-samples.png)，记录见 [corelab-v1.md](../validation/corelab-v1.md)。这仍是 D，不是 E。v0.1.2 额外把安全握手回应的 raw bytes 显示在默认基线事件中，供下一份 owner 真机证据留存。
 
 ### owner 手机上最少要采集什么
 
 1. **环境一行：** 手机厂商／型号、Android `release`、SDK、build fingerprint 或 ROM 版本、安全补丁；确认未 root、无 LSPosed。先卸载或停用 CAPod、LibrePods、EveryPods 等其他 AACP 应用，避免“只能一个持有者”的假失败。记录 AirPods 型号（如 `A3065`）和 Apple 设置里显示的固件原文，不记录序列号。
 2. **BLE 三组真值：** Apple 端记下左右／盒电量、充电、是否在耳和盒盖；建议覆盖“双耳在耳 ANC”“双耳在耳通透／自适应”“一耳在盒”或盒开。`:corelab` 停止扫描时至少留 3 条匿名 Apple payload，优先能看到入耳／主耳翻转或盒值变化；保留原始 payload，不用别型号补齐。
-3. **默认 AACP 基线：** 正常系统配对并保持音频连接；`:corelab` 选唯一已绑定的经典候选，按“只读握手并订阅通知”，**先不碰可选 InitExt**。等待至少一个校验通过的电量／入耳／模式，并在基线段用物理按键切换一次已知模式或取下一耳，观察是否收到第二次变化；事件应标成“默认基线 · 未发 InitExt”。一帧只证明首次出现，第二次变化才支持后续更新也不依赖该包。
-4. **仅在基线不足时追加诊断：** 若 socket 连上却无目标状态，先记录是否已经有握手回应或其他 AACP 协议回应；然后才手动确认补发一次 `0x4D`。补发后才出现的目标只能标“时间关联”，仍需重复或 HCI 因果验证；补发后仍无目标、或从头没有任何回应，要分别保留失败阶段。不要把可选步骤当成功快捷方式。
-5. **对照与版本：** 每个读数与 Apple 显示或可靠物理按键对照，记 app／corelab commit、APK SHA-256、时间窗、是否曾手动补发 `0x4D` 和结果。若要升级到可提交的 E1，另取一份原始 HCI snoop/bugreport；原始 MAC、密钥和序列号留在仓库外，公开记录只含别名、相关安全包和长度。
+3. **候选 1/2 的默认 AACP 基线：** 正常系统配对并保持音频连接。`:corelab` 保持选中候选 1/2，按“只读握手并订阅通知”，**先不碰可选 InitExt**；记录 socket 创建／连接是否成功、所有“默认基线 · 未发 InitExt”事件、握手回应的原始安全包（`01 00 ...`，v0.1.2 显示 `raw:`）、其他 AACP 回应，以及合法的 `0x04` 电量、`0x06` 入耳、`0x09 00 0D` 模式原始安全包。等待后点“断开实验”，再点一次“下一个已绑定经典设备”确认选中候选 2/2，对第二对象重复。两个候选分别给出结果，不把候选次序、BLE 别名或同属 Apple 厂商当作耳机身份；两者可能并非同一副耳机。
+4. **基线段的变化：** 对出现合法模式／入耳回读的候选，用物理按键切换一次已知模式或取下一耳，观察是否在仍未发 `0x4D` 的情况下收到第二次变化；事件应仍在“默认基线”。一帧只证明首次出现，第二次变化才支持后续更新也不依赖 `0x4D`。
+5. **仅在基线不足时追加诊断：** 若 socket 连上却无目标状态，先保留是否已经有握手回应或其他 AACP 协议回应；然后才手动确认补发一次 `0x4D`。补发后才出现的目标只能标“时间关联”，仍需重复或 HCI 因果验证；补发后仍无目标、或从头没有任何回应，要分别保留失败阶段。不要把可选步骤当成功快捷方式；若基线已回读，按钮会禁用。
+6. **对照与版本：** 每个读数与 Apple 显示或可靠物理按键对照，记 app／corelab commit、APK SHA-256、时间窗、所选候选序号、是否曾手动补发 `0x4D` 和结果。若要升级到可提交的 E1，另取一份原始 HCI snoop/bugreport；原始 MAC、密钥和序列号留在仓库外，公开记录只含别名、相关安全包和长度。
 
 ### 只有只读成功后，才设计写试验
 
@@ -193,6 +211,7 @@ LibrePods、OpenPods、CAPod 都是 GPL-3.0，CAPod 中基于 LSPosed HiddenApiB
 - [DefaultAapDeviceProfile](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/protocol/DefaultAapDeviceProfile.kt)：握手、订阅、控制字段；[AapControlId](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/protocol/AapControlId.kt) 的 `0x0D/0x1A/0x34`。
 - [AirPodsPro3AapSessionTest](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/test/java/eu/darken/capod/pods/core/apple/aap/devices/airpods/AirPodsPro3AapSessionTest.kt)：标明真实 A3064／Pixel 8／A17 Beta 捕获，含电量、`0x06` 入耳、`0x0D` 模式与听感切换；其中也含不应扩散的敏感字段，本项目未摘录它们。
 - [ProximityPairing](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/protocol/ProximityPairing.kt)、[ApplePods](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/devices/ApplePods.kt)、[DualApplePods](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/devices/DualApplePods.kt)、[AirPodsPro3](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/devices/airpods/AirPodsPro3.kt) 和 [public fixed fixture](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/test/java/eu/darken/capod/pods/core/apple/ble/devices/airpods/AirPodsPro3Test.kt)。[PodModel.AIRPODS_PRO3](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/PodModel.kt#L307-L339) 列型号与功能表。
+- [AirPodsGen4Test 的 #603 回归帧](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/test/java/eu/darken/capod/pods/core/apple/ble/devices/airpods/AirPodsGen4Test.kt#L45-L57) 与 [CAPod #603](https://github.com/d4rken-org/capod/issues/603)：连接期 type `0x07`、非 `0x01` prefix 的邻接反例；它只支持“疑似连接期非明文变体”的上下文，不是本次 `0x06` prefix 的身份证明。
 - [ROM compatibility #538](https://github.com/d4rken-org/capod/issues/538)：AOSP 17 修复范围、Pixel／GrapheneOS／Samsung／vivo／Motorola／Nothing 报告及单持有者限制；[#598](https://github.com/d4rken-org/capod/issues/598) 的 Pro 3 Live BLE 盒盖日志；[#594](https://github.com/d4rken-org/capod/issues/594) 与 [open PR #798](https://github.com/d4rken-org/capod/pull/798) 的 Adaptive→Off 假回显风险。
 - [CAPod LICENSE](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/LICENSE)，GPL-3.0。
 
@@ -208,4 +227,4 @@ LibrePods、OpenPods、CAPod 都是 GPL-3.0，CAPod 中基于 LSPosed HiddenApiB
 
 - [OpenPods PodsStatus](https://github.com/adolfintel/OpenPods/blob/9cd800875f594fa6eb7325dd33d9216c476a5782/app/src/main/java/com/dosse/airpods/pods/PodsStatus.java)、[PodsStatusScanCallback](https://github.com/adolfintel/OpenPods/blob/9cd800875f594fa6eb7325dd33d9216c476a5782/app/src/main/java/com/dosse/airpods/pods/PodsStatusScanCallback.java)、[Pro 3 型号问题 #182](https://github.com/adolfintel/OpenPods/issues/182)、[支持 PR #183](https://github.com/adolfintel/OpenPods/pull/183)；GPL-3.0。
 - Apple：[AirPods Pro 3 技术规格](https://www.apple.com/airpods-pro/specs/)、[在 AirPods 上切换听音模式](https://support.apple.com/guide/airpods/switch-between-listening-modes-dev9812f5cc3/web)、[AirPods 与 Android 等非 Apple 设备配对](https://support.apple.com/guide/airpods/pair-airpods-with-a-non-apple-device-dev499c9718b/web)。
-- 本仓库：[旧能力矩阵](android-airpods-capability-matrix.md)、[真机验证手册](validation-playbook.md)、[离线探针工具](../../scripts/analyze_probe_apple_adverts.py)、[隔离只读实验室](../../corelab/README.md)、[本轮 AVD 记录](../validation/corelab-v1.md)。
+- 本仓库：[旧能力矩阵](android-airpods-capability-matrix.md)、[真机验证手册](validation-playbook.md)、[离线探针工具](../../scripts/analyze_probe_apple_adverts.py)、[隔离只读实验室](../../corelab/README.md)、[本轮 AVD 记录](../validation/corelab-v1.md)、[owner 2026-12-31 截图负样本](../validation/owner-probe-2026-12-31.md)。
