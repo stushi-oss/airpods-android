@@ -35,14 +35,16 @@ RSSI 最强仅说明在这个采样窗口、无过滤扫描里信号强；它不
 
 ## AACP 画面能说明什么
 
-第二张图显示“已选候选 1/2”、只读按钮可用、可选 InitExt 禁用，同时没有任何 AACP 事件或状态回读。它只证明**该截图时尚未显示默认基线输出**；不能判断 owner 是否点过连接、socket 是否失败，或候选 1／2 是否曾分别尝试。InitExt 在基线未建立时禁用符合设计，也阻止把“没有基线状态”静默归因于缺初始化。
+第二张图显示“已选候选 1/2”、只读按钮可用、可选 InitExt 禁用，同时没有任何 AACP 事件或状态回读。截图本身只记录 `:corelab` v0.1.2 的一个时刻。owner 随后补充：手机为**荣耀 Android 17**，已分别对候选 1/2、2/2 点击只读握手，两次均显示聚合错误“失败：公开 L2CAP 参数被拒绝。”该 catch 当时覆盖 Builder、create、connect，不能仅凭旧文案定阶段。
 
-## 下一份最小真机证据
+对照 AOSP `android-17.0.0_r2` 后可以确定：v0.1.2 调用顺序的第一个公开 API 就是 `Builder.setSocketType(TYPE_L2CAP=3)`，而 AOSP 校验只允许 `TYPE_RFCOMM(1)`／`TYPE_LE(4)`，因此它在此确定抛 IAE；`setL2capPsm(0x1001)`、`createUsingSocketSettings`、`connect` 均未执行，任何候选设备对象也尚未使用。两次相同结果不是“两个候选都选错”，也不评价 Honor ROM 的隐藏经典 L2CAP 连通性。
 
-使用 corelab v0.1.2；它现在为通过白名单的握手回应、电量、入耳和当前模式都显示安全 `raw:` hex。
+## 下一份最小真机证据（v0.1.3 起）
 
-1. 保持默认 InitExt 禁用，选中 **候选 1/2**，按“只读握手并订阅通知”。记录创建／connect 的屏幕状态、是否出现 `ConnectResponse` 原始安全包（正常形态为 `01 00 ...`，至少 18 字节）、是否出现其他 AACP opcode、以及所有“默认基线 · 未发 InitExt”的 `0x04`、`0x06`、`0x09 00 0D` 原始安全包。
-2. 点“断开实验”，再切换并确认 **候选 2/2**，完全重复。每个候选独立记录：socket 拒绝／超时、socket 连上但零回应、握手回应、有协议回应但无目标状态、合法目标回读。两者可能不是同一副耳机，候选次序不是身份结论。
-3. 只要某个候选在基线收到合法模式／入耳，就用物理按键切模式／取下一耳，先观察默认基线是否再有变化；不要按 InitExt。
-4. 只有 socket／AACP 有回应但基线无目标状态时，才记录基线缺项并按一次可选 InitExt，另存“可选 InitExt 后”证据。前后出现只能说时间关联；补发后仍无目标与从头零回应必须分开。
-5. 同一轮另记手机厂商／型号／ROM build、AirPods 型号和固件原文、Apple 显示的已知模式／电量。公开仓库只保留匿名别名和上述安全包，不保留 MAC、序列号或任何密钥。
+使用 corelab v0.1.3；它不显示原始异常消息，并把阶段与细分方法写清楚。
+
+1. 在 Honor 手机先按“公开 API 能力探测（不连接、不选设备）”。需要保留三项：`setSocketType(TYPE_L2CAP=3)` 拒绝、`setL2capPsm(0x1001)` 拒绝、`TYPE_LE + PSM 129 + build()` 成功。它不读取候选身份或耳机。
+2. 如需把旧 v0.1.2 聚合 catch 对齐到 v0.1.3，候选 1/2 与 2/2 可各重跑一次；预期两行分别独立，且都停在 `settings-build / setSocketType(TYPE_L2CAP=3)`、`IllegalArgumentException / INVALID_ARGUMENT`。看到此结果即停止公开 API 路线，不再用另一副耳机／固件追求成功。
+3. 只有异常发生在 `createUsingSocketSettings` 或 `connect` 阶段，才继续分析 ACL、候选设备与 ROM；只有在 socket 已建立之后，才涉及握手回应、`0x04/0x06/0x09 0D` 与 InitExt。当前 Honor 记录不支持这些后段结论。
+4. Honor ROM 的隐藏经典 L2CAP 兼容性是单独问题：若业务接受，使用 GPL CAPod 独立应用或获批的专用 hidden 研究包测试；不得把隐藏 API、反射或 root 加进 Lilt MIT corelab/main。
+5. 同一轮另记 Honor 型号／MagicOS build、Android SDK、安全补丁、AirPods 型号和固件原文。公开仓库只保留匿名别名和安全阶段结果，不保留 MAC、序列号或任何密钥。
