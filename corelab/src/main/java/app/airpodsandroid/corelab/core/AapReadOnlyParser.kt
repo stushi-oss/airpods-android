@@ -8,6 +8,12 @@ object AapReadOnlyPackets {
         hex("04 00 04 00 0f 00 ff ff ff ff"),
     )
 
+    /** CAPod's optional H2+ InitExt. It is never part of the default outbound sequence. */
+    val optionalInitExt = hex("04 00 04 00 4d 00 d7 00 00 00 00 00 00 00")
+
+    /** The complete default sequence: one handshake and two notification subscriptions only. */
+    fun defaultOutbound(): List<ByteArray> = listOf(handshake) + notifications
+
     private fun hex(value: String): ByteArray =
         value.split(" ").map { it.toInt(16).toByte() }.toByteArray()
 }

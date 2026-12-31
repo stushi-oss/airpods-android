@@ -86,13 +86,33 @@ LibrePods 固定版本仍通过 `BluetoothSocket.declaredConstructors` 尝试多
 
 CAPod `DefaultAapDeviceProfile.kt` 在当前 main 中发送会话握手 `00 00 04 00 01 00 02 00 00 00 00 00 00 00 00 00`，随后发通知订阅 `04 00 04 00 0f 00 ff ff ef ff` 与 `04 00 04 00 0f 00 ff ff ff ff`。LibrePods 也使用同一握手和 `0x000F` 全通知订阅。`0x001D` 信息包含名称、型号、固件、序列号等，`0x0030/0x0031` 含私有关联密钥；首轮不展示、请求或保存这两类包。
 
+### `0x4D` InitExt 是否为基础读数所必需
+
+**当前证据不足以断定电量、入耳、当前模式的首次通知或后续变化依赖 `0x4D`；也不足以排除这种依赖。** 固定来源能证明的内容如下：
+
+- CAPod `AapConnection.connect()` 的顺序是 socket connect → 握手 → 两次通知订阅 → `encodeInitExt()` → 才启动读循环。包体是 `04 00 04 00 4d 00 d7 00 00 00 00 00 00 00`。因此它的真实 Pro 3 捕获证明了这些字段在“已经发过 InitExt”的会话中可解析，却没有提供同一固件、同一动作、省略 `0x4D` 的反事实对照。
+- CAPod `AapDeviceProfile.encodeInitExt()` 的注释把 `0x4D` 描述为在 H2+ 设备上启用高级功能（Adaptive Transparency、播放中的 Conversational Awareness），旧型号静默忽略；它并未把它声明为电池、入耳或当前模式通知的前置条件。
+- LibrePods `AAP Definitions` 把通知请求单独描述为接收电量、入耳和噪声控制通知所需；特殊功能包用来启用播放中的 Conversation Awareness 和 Adaptive Transparency。这支持“基础通知预期由 `0x0F` 开启”的设计解释，但 LibrePods 也常规先发该功能包，同样没有省略它的独立成功负对照或真实设备 A/B 记录。
+- OpenPods 只走 BLE，不能为 AACP 初始化顺序提供反证。本轮没有 Pro 3 真机，更不能把“源码注释说是高级功能”升级成“基础字段已证明不依赖”。
+
+所以 `:corelab` 把因果验证本身纳入实验，不把 `0x4D` 静默塞进基线。默认只发握手与两次订阅，并开始记录；只有在用户明确确认后，才可在**同一个已打开的 AACP socket** 手动补发一次 `0x4D`。这个步骤预期只初始化当前协议会话的高级能力，不是 `0x09/0x0D` 听音模式写入，不改变本实验的模式；它也不是密钥请求或权限提升。关闭 socket 后本应用不重放它，耳机端是否另有任何持久效果不作承诺。
+
+| 观测 | 能得出的结论 | 不能得出的结论 |
+| --- | --- | --- |
+| 默认基线收到合法 `0x04/0x06/0x09 0x0D` | 本次会话、这些帧在未发 `0x4D` 时已出现；若之后物理改变入耳／模式仍收到新帧，也支持后续变化不依赖它 | 单一帧不能覆盖所有固件和所有生命周期；不能由此断言其他高级功能不依赖 |
+| 默认基线已有 AACP 回应但无目标状态，补发 `0x4D` 后出现 | 建立了一个“无 `0x4D` 未见、补发后见”的时间关联，值得用 HCI 和重复试验追查 | 可能是消息延迟、订阅生效或固件时序，不能仅凭先后证明 `0x4D` 因果 |
+| 默认基线有回应、补发后仍无目标状态 | AACP 通道和某种协议回应存在；`0x4D` 没有解决目标回读 | 不能把失败写成“没有通道”；还应查订阅覆盖、固件字段或包解析 |
+| 默认基线无任何回应；补发后仍无回应 | 握手／协议通道未形成有效回应，不能归为“只是缺初始化” | 不能仅凭 `socket.isConnected` 声称 AACP 已连通 |
+
+`AapReadOnlyParserTest` 固定默认三个出站包不含 `0x4D/0x09/0x30/0x31`；`AapReadOnlyObservationTest` 固定可选包只能一次、基线与补发后阶段分开，以及“有回应无目标”与“无回应”的不同结论。
+
 | TLV／包 | 字段 | 候选解码 | Pro 3 状态 |
 | --- | --- | --- | --- |
 | AACP 消息 opcode `0x04` | 计数，然后每个组件 5 字节 `[component,01,level,status,01]` | 组件左 `0x04`、右 `0x02`、盒 `0x08`；level 为 0–100；status 1 充电、2 放电、4 断开、5 优化充电；0 未知 | CAPod `AirPodsPro3AapSessionTest` 固定了 A3064／Pixel 8／A17 Beta 捕获，包括充电和离盒两例；完整百分比，不依赖 BLE 密钥 |
 | AACP 消息 opcode `0x06` | 两个 placement 字节 | `00` 在耳、`01` 离耳、`02` 在盒；主／副角色不是静态左右 | 同文件有 Pro 3 真实样本；`0xFF/0x03` 等扩展值在别的来源视为断开，本工具只认 0–2 |
 | AACP 控制回读 opcode `0x09`、identifier `0x0D` | 单字节 mode | 1 Off、2 ANC、3 Transparency、4 Adaptive | Pro 3 固定捕获包含 `0D 02/03/04`，测试注释把透明／自适应切换标为已听感验证；不是从 Pro 2 外推 |
 
-候选写入命令与回读是同一形态：`04 00 04 00 09 00 0D <mode> 00 00 00`。这只列协议字段，**`:corelab` 不发送含 `0x09` 或 `0x30` 的包**，并有单测固定这个边界。
+候选写入命令与回读是同一形态：`04 00 04 00 09 00 0D <mode> 00 00 00`。这只列协议字段，**`:corelab` 不发送含 `0x09`、`0x30` 或 `0x31` 的包**；默认路径也不含 `0x4D`，并有单测固定这些边界。
 
 ### 能力、配置位与差异
 
@@ -115,7 +135,7 @@ CAPod 当前 `PodModel.AIRPODS_PRO3` 和 LibrePods `AirPodsPro3` 都把耳塞型
 | 能力 | 可能机制 | Android／OEM／权限 | Pro 3 证据等级（本轮） | 当前结论 | 最小验证 |
 | --- | --- | --- | --- | --- | --- |
 | 广播电量 | 无密钥 27 字节公开 nibble；或 AACP 密钥后的加密增强 | 公开 BLE API；`BLUETOOTH_SCAN`；不声明 `neverForLocation` 时准备位置权限；适用于可携带 AOSP 17 修复或至少能接收 BLE 的 ROM，BLE 本身不等同 AACP 修复 | **B+C**：CAPod 固定公开 Pro 3 样本与 Live BLE 日志；OpenPods 公开 Pro3 问题与型号；本仓库 **D** 工具，AVD 无样本，无 E | **可行候选**：无 root 可粗读；完整百分比和地址归属需更多证据／密钥；不是稳定标准 API | `:corelab` 或 `:probe` 收至少 3 条 payload，覆盖已知模式／入耳变化，与 Apple 同时核对 |
-| AACP 电量 | `createUsingSocketSettings` → PSM `0x1001` → 握手和通知订阅 → opcode `0x04` | Android 17 公开 API；`BLUETOOTH_CONNECT`；AOSP 17 基线及已报告 OEM；无 root | **A1+B+C+D**：SDK stub、CAPod 真实 A17 Beta/Pro3 测试与多 ROM 报告；本仓库 APK 已构建／启动但 **无 E** | **可行，优先验证**；可有完整百分比、充电和优化充电；只允许一个持有者，非目标包可能含敏感信息 | `:corelab` 普通安装，先断开 CAPod/LibrePods，记录“socket 连通”与合法 `0x04` 回读 |
+| AACP 电量 | `createUsingSocketSettings` → PSM `0x1001` → 握手和通知订阅 → opcode `0x04`；`0x4D` InitExt 是待验证的可选会话步骤 | Android 17 公开 API；`BLUETOOTH_CONNECT`；AOSP 17 基线及已报告 OEM；无 root | **A1+B+C+D**：SDK stub、CAPod 真实 A17 Beta/Pro3 测试与多 ROM 报告，但这些捕获都发生在常规 InitExt 之后；本仓库 APK 已构建／启动但 **无 E** | **通道可行，优先验证**；首次／后续通知是否依赖 `0x4D` 未知；可有完整百分比、充电和优化充电；只允许一个持有者，非目标包可能含敏感信息 | `:corelab` 默认未发 InitExt 的基线，记录“socket 连通”、合法 `0x04` 回读及后续变化；基线不足时再分离补发一次并保留时间顺序 |
 | 入耳 | AACP opcode `0x06`；BLE 广播 bit 5/6 与 bit 1/3 | 同 AACP；BLE 无密钥权限更小 | AACP **B+C** 有 Pro3 真实样本；BLE **B+C** 但来源对 bit 6 映射有分歧 | **AACP 可行**；BLE 仅候选，现代／旧式同时保留 | 取一只／两只，核对 AACP 主副 placement；BLE 同时显示两套映射 |
 | 当前模式读取 | AACP 控制回读 `0x09/0x0D`；BLE 不包含听音模式 | 同 AACP，公开 API 17 | **A1+B+C**，Pro3 真实样本含 2/3/4；多 ROM 应用报告 | **可行，优先验证**；写入前必须有此回读 | 在 Apple／物理长按设三种已知模式，每次读回；核对稳定与延迟 |
 | 模式切换 | 发 `0x09/0x0D {1,2,3,4}`；Off 另受 `0x34` 控制 | 同 AACP；无需 VendorID/root | **B+C**：Pro3 真实捕获及听感验证、Pixel 17 rootless 和 vivo 报告；本仓库未写，无 E | **上游已证明值 2/3/4 可做，Off 有条件；先只读**。部分固件有 Adaptive→Off 假回显，不能自动重试 | 只读成功且可恢复后，一次只写一个已知不同且非 Off 的模式，等 3–5 秒，物理按键／Apple 恢复并三方核对 |
@@ -127,9 +147,10 @@ CAPod 当前 `PodModel.AIRPODS_PRO3` 和 LibrePods `AirPodsPro3` 都把耳塞型
 隔离模块 [`:corelab`](../../corelab/README.md) 使用 `minSdk=37`、`targetSdk=37`，包名 `app.airpodsandroid.corelab`，不参与 `:app` 产品界面、发布或依赖。它在同一屏提供：
 
 1. 无厂商过滤的公开 BLE 扫描；只显示 Apple payload 的匿名别名、RSSI、时间、payload hex、保守候选；不显示本地名或地址。
-2. 只调用公开 `BluetoothSocketSettings`／`createUsingSocketSettings` 的 AACP 实验；只发 1 个握手和 2 个通知订阅，不发 `0x4D` 功能扩展、不请求 `0x30` 密钥、不写 `0x09`。
-3. 只解码安全白名单：`0x04` 电量、`0x06` 入耳、`0x09/0x0D` 当前模式、握手回应；其他包（可能含 MAC、序列号、密钥）只显示 opcode 和长度，包体不进入 UI 状态或内存缓冲。
+2. 只调用公开 `BluetoothSocketSettings`／`createUsingSocketSettings` 的 AACP 实验；默认只发 1 个握手和 2 个通知订阅并进入“未发 InitExt”的基线阶段。`0x4D` 是单独的手动可选步骤：按钮默认禁用，socket 与默认基线就绪后才可点击，弹出确认，当前会话最多一次；事件行和状态结论始终标注它发生在可选步骤之前还是之后。不请求 `0x30/0x31`，不写 `0x09`。
+3. 只解码安全白名单：`0x04` 电量、`0x06` 入耳、`0x09/0x0D` 当前模式、握手回应；其他包（可能含 MAC、序列号、密钥）只显示 opcode 和长度，包体不进入 UI 状态或内存缓冲。单独的纯状态机把基线目标、补发后目标、AACP 有回应无目标、无任何回应分开。
 4. 无 INTERNET、文件、导出、备份、麦克风或特权权限；状态只在进程内存，退出即丢。
+5. 与 `:probe` 一样使用 edge-to-edge 根视图并消费 `statusBars/displayCutout/navigationBars/IME` insets；外层与滚动容器都裁剪到安全视口，标题、按钮和滚动内容不会进入系统栏。v0.1.1 在同一 API 37 AVD 中把标题 bounds 从 `[52,63][1028,143]` 移到 `[52,195][1028,275]`，记录了修复前后差异；这仍只是 D。
 
 构建与检查：
 
@@ -145,12 +166,13 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 
 1. **环境一行：** 手机厂商／型号、Android `release`、SDK、build fingerprint 或 ROM 版本、安全补丁；确认未 root、无 LSPosed。先卸载或停用 CAPod、LibrePods、EveryPods 等其他 AACP 应用，避免“只能一个持有者”的假失败。记录 AirPods 型号（如 `A3065`）和 Apple 设置里显示的固件原文，不记录序列号。
 2. **BLE 三组真值：** Apple 端记下左右／盒电量、充电、是否在耳和盒盖；建议覆盖“双耳在耳 ANC”“双耳在耳通透／自适应”“一耳在盒”或盒开。`:corelab` 停止扫描时至少留 3 条匿名 Apple payload，优先能看到入耳／主耳翻转或盒值变化；保留原始 payload，不用别型号补齐。
-3. **AACP 一屏：** 正常系统配对并保持音频连接；`:corelab` 选唯一已绑定的经典候选，按“只读握手并订阅通知”。成功样本要同时出现 PSM `0x1001` 已连通、至少一个校验通过的 `0x04` 电量通知和一条 `0x09/0x0D` 当前模式；入耳变化时再收录 `0x06`。一次“已收到非目标包”不算成功。
-4. **对照与版本：** 每个读数与 Apple 显示或可靠物理按键对照，记 app／corelab commit、APK SHA-256、时间窗和结果。若要升级到可提交的 E1，另取一份原始 HCI snoop/bugreport；原始 MAC、密钥和序列号留在仓库外，公开记录只含别名、相关安全包和长度。
+3. **默认 AACP 基线：** 正常系统配对并保持音频连接；`:corelab` 选唯一已绑定的经典候选，按“只读握手并订阅通知”，**先不碰可选 InitExt**。等待至少一个校验通过的电量／入耳／模式，并在基线段用物理按键切换一次已知模式或取下一耳，观察是否收到第二次变化；事件应标成“默认基线 · 未发 InitExt”。一帧只证明首次出现，第二次变化才支持后续更新也不依赖该包。
+4. **仅在基线不足时追加诊断：** 若 socket 连上却无目标状态，先记录是否已经有握手回应或其他 AACP 协议回应；然后才手动确认补发一次 `0x4D`。补发后才出现的目标只能标“时间关联”，仍需重复或 HCI 因果验证；补发后仍无目标、或从头没有任何回应，要分别保留失败阶段。不要把可选步骤当成功快捷方式。
+5. **对照与版本：** 每个读数与 Apple 显示或可靠物理按键对照，记 app／corelab commit、APK SHA-256、时间窗、是否曾手动补发 `0x4D` 和结果。若要升级到可提交的 E1，另取一份原始 HCI snoop/bugreport；原始 MAC、密钥和序列号留在仓库外，公开记录只含别名、相关安全包和长度。
 
 ### 只有只读成功后，才设计写试验
 
-停止条件很具体：收到合法电量、入耳和当前模式回读；用户已在耳机上选中一个可恢复的非 Off 模式；Apple 或物理按键能切回来。下一版仍应是隔离 lab，只增加一个字段：先选 ANC／通透中与当前不同的一项，发送一次 `0D 02` 或 `0D 03`，不自动重试，不并发发 `0x34` 或 `0x4D`。等 3–5 秒，读控制回显、听感、Apple 后续显示和物理按键；无变化、断链、重复 Off 回显都停止并物理长按／Apple 恢复。Off 需单列先读 `0x34`、备份并一次只改该开关；Adaptive 的假 Off 回显未定案，不进入首个写入。
+停止条件很具体：收到合法电量、入耳和当前模式回读；用户已在耳机上选中一个可恢复的非 Off 模式；Apple 或物理按键能切回来。下一版仍应是隔离 lab，只增加一个字段：先选 ANC／通透中与当前不同的一项，发送一次 `0D 02` 或 `0D 03`，不自动重试，不与 `0x34` 或其他字段并发。若本轮刚手动补发过 `0x4D`，先断开重开一个默认基线会话并重新确认回读，避免把会话初始化、写入和恢复混在同一次观察中。等 3–5 秒，读控制回显、听感、Apple 后续显示和物理按键；无变化、断链、重复 Off 回显都停止并物理长按／Apple 恢复。Off 需单列先读 `0x34`、备份并一次只改该开关；Adaptive 的假 Off 回显未定案，不进入首个写入。
 
 ## 许可证与分发边界
 
@@ -167,7 +189,7 @@ LibrePods、OpenPods、CAPod 都是 GPL-3.0，CAPod 中基于 LSPosed HiddenApiB
 
 ### CAPod（固定 main `60e5603`）
 
-- [L2capSocketFactory](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/common/bluetooth/l2cap/L2capSocketFactory.kt#L13-L102)：公开 API 37 优先，旧版本才隐藏回退；[AapConnection](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/engine/AapConnection.kt#L75-L125) 是 PSM `0x1001` 握手与通知订阅。
+- [L2capSocketFactory](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/common/bluetooth/l2cap/L2capSocketFactory.kt#L13-L102)：公开 API 37 优先，旧版本才隐藏回退；[AapConnection](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/engine/AapConnection.kt#L75-L125) 是 PSM `0x1001` 握手、通知订阅、InitExt 与会话状态机入口；[AapDeviceProfile.encodeInitExt](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/protocol/AapDeviceProfile.kt#L48-L58) 写的是 H2+ 高级功能范围。
 - [DefaultAapDeviceProfile](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/protocol/DefaultAapDeviceProfile.kt)：握手、订阅、控制字段；[AapControlId](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/aap/protocol/AapControlId.kt) 的 `0x0D/0x1A/0x34`。
 - [AirPodsPro3AapSessionTest](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/test/java/eu/darken/capod/pods/core/apple/aap/devices/airpods/AirPodsPro3AapSessionTest.kt)：标明真实 A3064／Pixel 8／A17 Beta 捕获，含电量、`0x06` 入耳、`0x0D` 模式与听感切换；其中也含不应扩散的敏感字段，本项目未摘录它们。
 - [ProximityPairing](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/protocol/ProximityPairing.kt)、[ApplePods](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/devices/ApplePods.kt)、[DualApplePods](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/devices/DualApplePods.kt)、[AirPodsPro3](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/ble/devices/airpods/AirPodsPro3.kt) 和 [public fixed fixture](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/test/java/eu/darken/capod/pods/core/apple/ble/devices/airpods/AirPodsPro3Test.kt)。[PodModel.AIRPODS_PRO3](https://github.com/d4rken-org/capod/blob/60e560366443eb527559e85c80b90653d71e7bcc/app/src/main/java/eu/darken/capod/pods/core/apple/PodModel.kt#L307-L339) 列型号与功能表。

@@ -14,8 +14,8 @@ android {
         // BluetoothSocketSettings and createUsingSocketSettings are public API 37 contracts.
         minSdk = 37
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     compileOptions {
@@ -39,5 +39,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("androidx.core:core:1.20.0")
+
     testImplementation("junit:junit:4.13.2")
 }

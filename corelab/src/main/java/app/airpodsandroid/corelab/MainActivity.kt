@@ -3,6 +3,7 @@ package app.airpodsandroid.corelab
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
@@ -11,16 +12,26 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import app.airpodsandroid.corelab.core.AapObservationOutcome
+import app.airpodsandroid.corelab.core.AapObservationPhase
+import app.airpodsandroid.corelab.core.AapReadOnlyObservation
 import app.airpodsandroid.corelab.core.AapReadOnlyFrame
 import app.airpodsandroid.corelab.core.AapReadOnlyPackets
 import app.airpodsandroid.corelab.core.AapReadOnlyParser
 import app.airpodsandroid.corelab.core.AppleAdvertisementParser
+import app.airpodsandroid.corelab.core.InsetValues
+import app.airpodsandroid.corelab.core.WindowInsetPolicy
 import java.time.Instant
 import java.util.concurrent.Executors
 
@@ -35,8 +46,10 @@ class MainActivity : Activity() {
     private lateinit var candidateStatus: TextView
     private lateinit var scanButton: Button
     private lateinit var connectButton: Button
+    private lateinit var initExtButton: Button
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val optionalSendExecutor = Executors.newSingleThreadExecutor()
     private val aliases = HashMap<BluetoothDevice, String>()
     private val bleLines = ArrayDeque<String>()
     private val aacpLines = ArrayDeque<String>()
@@ -47,15 +60,40 @@ class MainActivity : Activity() {
     @Volatile private var aacpGeneration = 0
     private var candidates: List<BluetoothDevice> = emptyList()
     private var candidateIndex = 0
+    private var observation = AapReadOnlyObservation()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(buildUi())
-        status.text = "等待权限。此实验只观察 BLE，或订阅 AACP 电量/入耳/当前模式；不会写模式。"
+        configureEdgeToEdge()
+        val edgeRoot = buildUi()
+        setContentView(edgeRoot)
+        WindowCompat.getInsetsController(window, edgeRoot).run {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+        ViewCompat.requestApplyInsets(edgeRoot)
+        status.text = if (missingPermissions().isEmpty()) {
+            "权限已授予。此实验只观察 BLE，或订阅 AACP 电量/入耳/当前模式；不会写模式。"
+        } else {
+            "等待权限。此实验只观察 BLE，或订阅 AACP 电量/入耳/当前模式；不会写模式。"
+        }
         refreshCandidates()
     }
 
+    @Suppress("DEPRECATION")
+    private fun configureEdgeToEdge() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.isNavigationBarContrastEnforced = false
+    }
+
     private fun buildUi(): View {
+        val paper = Color.rgb(248, 246, 241)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(paper)
+            isFillViewport = true
+            clipToPadding = true
+            clipChildren = true
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(24))
@@ -75,16 +113,51 @@ class MainActivity : Activity() {
             text = "只读握手并订阅通知"
             setOnClickListener { startAacp() }
         }
+        initExtButton = Button(this).apply {
+            isAllCaps = false
+            text = "可选 InitExt（默认不发）"
+            isEnabled = false
+            setOnClickListener { confirmOptionalInitExt() }
+        }
         root.addView(buttonRow(
             Button(this).also { it.text = "下一个已绑定经典设备"; it.setOnClickListener { nextCandidate() } },
             Button(this).also { it.text = "断开实验"; it.setOnClickListener { stopAacp("用户停止") } },
         ))
-        root.addView(buttonRow(connectButton, Button(this).also { it.visibility = View.INVISIBLE }))
+        root.addView(buttonRow(connectButton, initExtButton))
+        root.addView(body(13f).also {
+            it.text = "默认基线只发 1 次握手和 2 次通知订阅。InitExt 是另一步手动可选项：只为当前会话追加一次，不是听音模式写入；基线阶段始终单独保留。"
+        })
         aacpOutput = body(12f).also { root.addView(it) }
         root.addView(body(13f).also {
-            it.text = "安全边界：不显示本地名称、MAC、序列号、密钥或其他包体；不请求 IRK/ENC_KEY；不发送 0x09 控制写入。仅保存在本次内存。"
+            it.text = "安全边界：不显示本地名称、MAC、序列号、密钥或其他包体；不请求 0x30/0x31 密钥；不发送 0x09 控制写入；无 root、反射或 native hook。仅保存在本次内存。"
         })
-        return ScrollView(this).apply { addView(root) }
+        scroll.addView(root)
+
+        val edgeRoot = FrameLayout(this).apply {
+            setBackgroundColor(paper)
+            clipToPadding = true
+            clipChildren = true
+            addView(
+                scroll,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(edgeRoot) { view, windowInsets ->
+            val safeArea = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            val padding = WindowInsetPolicy.contentPadding(
+                safeArea = InsetValues(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom),
+                ime = InsetValues(ime.left, ime.top, ime.right, ime.bottom),
+            )
+            view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        return edgeRoot
     }
 
     private fun title(value: String) = TextView(this).apply { text = value; textSize = 21f }
@@ -262,11 +335,17 @@ class MainActivity : Activity() {
             return
         }
         val generation = ++aacpGeneration
+        val aapObservation = AapReadOnlyObservation()
+        observation = aapObservation
         connectButton.isEnabled = false
+        initExtButton.apply {
+            isEnabled = false
+            text = "可选 InitExt（默认不发）"
+        }
         status.text = "正在用公开 createUsingSocketSettings 连接 PSM 0x1001…"
         executor.execute {
             var socket: BluetoothSocket? = null
-            var readBack = false
+            var terminalMessage: String? = null
             try {
                 val settings = BluetoothSocketSettings.Builder()
                     .setSocketType(BluetoothSocket.TYPE_L2CAP)
@@ -277,41 +356,51 @@ class MainActivity : Activity() {
                 socket = device.createUsingSocketSettings(settings)
                 aacpSocket = socket
                 socket.connect()
-                uiStatus(generation, "PSM 0x1001 已连通；发送握手与通知订阅，未请求密钥。")
+                uiStatus(generation, "PSM 0x1001 已连通；只发默认握手与通知订阅，InitExt 保持未发。")
                 socket.outputStream.apply {
-                    write(AapReadOnlyPackets.handshake)
-                    AapReadOnlyPackets.notifications.forEach(::write)
+                    AapReadOnlyPackets.defaultOutbound().forEach(::write)
                     flush()
                 }
-                uiStatus(generation, "握手/通知订阅已发送；等待安全白名单内的回读…")
+                aapObservation.markBaselineSent()
+                runOnUiThread {
+                    if (generation == aacpGeneration) {
+                        initExtButton.isEnabled = true
+                        status.text = outcomeMessage(aapObservation.outcome())
+                    }
+                }
                 val buffer = ByteArray(2048)
                 while (generation == aacpGeneration && socket.isConnected) {
                     val count = socket.inputStream.read(buffer)
                     if (count < 0) break
                     if (count == 0) continue
                     val frame = AapReadOnlyParser.parse(buffer.copyOf(count))
-                    if (frame is AapReadOnlyFrame.Battery || frame is AapReadOnlyFrame.EarDetection ||
-                        frame is AapReadOnlyFrame.ListeningMode
-                    ) {
-                        readBack = true
-                    }
-                    addLine(aacpLines, frame.toDisplay())
+                    val event = aapObservation.observe(frame)
+                    addLine(aacpLines, eventPrefix(event.phase) + frame.toDisplay())
                     runOnUiThread {
                         if (generation == aacpGeneration) {
                             aacpOutput.text = aacpLines.joinToString("\n")
-                            status.text = if (readBack) "只读回读成功：已收到并校验安全白名单内的 AACP 状态包。"
-                            else "已连通并收到包，但尚未收到可判定的电量/入耳/当前模式。"
+                            status.text = outcomeMessage(aapObservation.outcome())
+                            if (event.phase == AapObservationPhase.DEFAULT_BASELINE && event.targetState) {
+                                initExtButton.apply {
+                                    isEnabled = false
+                                    text = "基线已回读，无需 InitExt"
+                                }
+                            }
                         }
                     }
                 }
             } catch (error: SecurityException) {
-                uiStatus(generation, "失败：系统拒绝公开 L2CAP socket 权限。")
+                terminalMessage = "失败：系统拒绝公开 L2CAP socket 权限。"
+                uiStatus(generation, terminalMessage)
             } catch (error: IllegalArgumentException) {
-                uiStatus(generation, "失败：公开 L2CAP 参数被拒绝。")
+                terminalMessage = "失败：公开 L2CAP 参数被拒绝。"
+                uiStatus(generation, terminalMessage)
             } catch (error: java.io.IOException) {
-                uiStatus(generation, "失败：L2CAP I/O ${error.javaClass.simpleName}（未显示可能含标识的异常文本）。")
+                terminalMessage = "失败：L2CAP I/O ${error.javaClass.simpleName}（未显示可能含标识的异常文本）。"
+                uiStatus(generation, terminalMessage)
             } catch (error: RuntimeException) {
-                uiStatus(generation, "失败：运行时异常 ${error.javaClass.simpleName}。")
+                terminalMessage = "失败：运行时异常 ${error.javaClass.simpleName}。"
+                uiStatus(generation, terminalMessage)
             } finally {
                 try {
                     socket?.close()
@@ -322,9 +411,56 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (generation == aacpGeneration) {
                         connectButton.isEnabled = true
-                        if (readBack) status.text = "只读实验结束：${aacpLines.count { !it.startsWith("收到非目标") }} 条状态回读已保留在屏幕。"
+                        initExtButton.isEnabled = false
+                        status.text = terminalMessage ?: outcomeMessage(aapObservation.outcome())
                     }
                 }
+            }
+        }
+    }
+
+    private fun confirmOptionalInitExt() {
+        val socket = aacpSocket ?: return
+        if (!socket.isConnected || !initExtButton.isEnabled) return
+        AlertDialog.Builder(this)
+            .setTitle("可选：当前会话补发一次 InitExt（0x4D）")
+            .setMessage(
+                "默认基线已经开启并单独保留。此步骤只在当前已打开的 AACP socket 追加一次 CAPod 的 H2+ InitExt，" +
+                    "预期用于初始化本次协议会话的高级功能，不是听音模式写入，也不是持久的 0x09/0x0D 设置；" +
+                    "它不会请求密钥。只有在默认基线没有目标回读、需要区分初始化不足与通道/订阅问题时才选择。"
+            )
+            .setNegativeButton("取消", null)
+            .setPositiveButton("发送一次") { _, _ -> sendOptionalInitExt(socket) }
+            .show()
+    }
+
+    private fun sendOptionalInitExt(socket: BluetoothSocket) {
+        if (!observation.tryMarkOptionalInitExtSent()) return
+        val generation = aacpGeneration
+        initExtButton.apply {
+            isEnabled = false
+            text = "InitExt 已发送一次"
+        }
+        optionalSendExecutor.execute {
+            try {
+                socket.outputStream.apply {
+                    write(AapReadOnlyPackets.optionalInitExt)
+                    flush()
+                }
+                addLine(aacpLines, "[默认基线结束] 手动追加一次可选 InitExt 0x4D（当前会话；不是听音模式写入）")
+                runOnUiThread {
+                    if (generation == aacpGeneration) {
+                        aacpOutput.text = aacpLines.joinToString("\n")
+                        status.text = outcomeMessage(observation.outcome())
+                    }
+                }
+            } catch (error: java.io.IOException) {
+                try {
+                    socket.close()
+                } catch (_: Exception) {
+                    // Closing is best effort; the optional write itself did not succeed.
+                }
+                uiStatus(generation, "可选 InitExt 写入失败 ${error.javaClass.simpleName}；当前会话将结束，未发送任何控制命令。")
             }
         }
     }
@@ -338,6 +474,7 @@ class MainActivity : Activity() {
         }
         aacpSocket = null
         connectButton.isEnabled = true
+        initExtButton.isEnabled = false
         status.text = "AACP 实验已断开（$reason）。"
     }
 
@@ -345,6 +482,30 @@ class MainActivity : Activity() {
         runOnUiThread {
             if (generation == aacpGeneration) status.text = value
         }
+    }
+
+    private fun eventPrefix(phase: AapObservationPhase): String = when (phase) {
+        AapObservationPhase.DEFAULT_BASELINE -> "[默认基线 · 未发 InitExt] "
+        AapObservationPhase.AFTER_OPTIONAL_INIT_EXT -> "[可选 InitExt 后] "
+    }
+
+    private fun outcomeMessage(outcome: AapObservationOutcome): String = when (outcome) {
+        AapObservationOutcome.SOCKET_NOT_CONNECTED ->
+            "失败：公开 L2CAP socket 未进入可发送基线包的状态。"
+        AapObservationOutcome.NO_AACP_REPLY_BASELINE ->
+            "socket 已连接，但默认基线没有任何 AACP 回应；InitExt 未发。先归为握手／通道无回应，不能归为缺初始化。"
+        AapObservationOutcome.NO_AACP_REPLY_AFTER_OPTIONAL_INIT_EXT ->
+            "socket 已连接，补发一次 InitExt 后仍无任何 AACP 回应；仍是握手／通道无回应，不能证明问题只是缺初始化。"
+        AapObservationOutcome.AACP_REPLIED_NO_TARGET_BASELINE ->
+            "AACP 已有协议回应，但默认基线尚无目标状态；InitExt 仍未发。可手动补发一次，以区分初始化、订阅或固件行为。"
+        AapObservationOutcome.AACP_REPLIED_NO_TARGET_AFTER_OPTIONAL_INIT_EXT ->
+            "AACP 有协议回应，补发 InitExt 后仍无电量／入耳／当前模式；不是无通道，但 InitExt 未解决该回读。"
+        AapObservationOutcome.TARGET_IN_DEFAULT_BASELINE ->
+            "默认基线已收到目标状态回读：本次会话未发 InitExt 即成功；继续观察变化以累计后续读数证据。"
+        AapObservationOutcome.TARGET_AFTER_OPTIONAL_INIT_EXT ->
+            "默认基线没有目标状态；补发 InitExt 后收到回读，这是时间关联，尚不能单凭此证明因果。"
+        AapObservationOutcome.TARGET_BOTH_AND_AFTER_OPTIONAL_INIT_EXT ->
+            "默认基线已成功回读，补发后仍收到变化；本次会话基础读数不依赖 InitExt，后段仍单独记录。"
     }
 
     private fun AapReadOnlyFrame.toDisplay(): String = when (this) {
@@ -368,6 +529,7 @@ class MainActivity : Activity() {
         stopBleScan("Activity 销毁")
         stopAacp("Activity 销毁")
         executor.shutdownNow()
+        optionalSendExecutor.shutdownNow()
         super.onDestroy()
     }
 

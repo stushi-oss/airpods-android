@@ -59,9 +59,18 @@ class AapReadOnlyParserTest {
     fun outboundPacketsContainNoControlWrite() {
         assertEquals(16, AapReadOnlyPackets.handshake.size)
         assertEquals(2, AapReadOnlyPackets.notifications.size)
-        val outbound = listOf(AapReadOnlyPackets.handshake) + AapReadOnlyPackets.notifications
-        assertTrue(outbound.all { it.size >= 6 })
-        assertTrue(outbound.none { it[4] == 0x09.toByte() })
-        assertTrue(outbound.none { it[4] == 0x30.toByte() })
+        val baseline = AapReadOnlyPackets.defaultOutbound()
+        assertEquals(3, baseline.size)
+        assertTrue(baseline.all { it.size >= 6 })
+        assertTrue(baseline.none { it[4] == 0x09.toByte() })
+        assertTrue(baseline.none { it[4] == 0x30.toByte() })
+        assertTrue(baseline.none { it[4] == 0x31.toByte() })
+        assertTrue(baseline.none { it[4] == 0x4D.toByte() })
+        assertEquals(0x4D, AapReadOnlyPackets.optionalInitExt[4].toInt() and 0xFF)
+        assertTrue(
+            AapReadOnlyPackets.optionalInitExt[4] != 0x09.toByte() &&
+                AapReadOnlyPackets.optionalInitExt[4] != 0x30.toByte() &&
+                AapReadOnlyPackets.optionalInitExt[4] != 0x31.toByte()
+        )
     }
 }
