@@ -24,8 +24,8 @@ android {
         applicationId = "app.airpodsandroid.manager"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0-prototype"
+        versionCode = 3
+        versionName = "0.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -79,7 +79,7 @@ android {
 // Gradle's standard output naming feeds AGP's variant APK file names, so both
 // debug and release artifacts are emitted directly without a post-build rename.
 base {
-    archivesName.set("lilt-prototype")
+    archivesName.set("lilt")
 }
 
 kotlin {

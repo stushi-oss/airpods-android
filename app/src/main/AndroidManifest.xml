@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Android 12+ needs CONNECT only: Lilt reads bonded devices, profile
+         state and adapter state. Discovery and pairing stay in system UI. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Android 8-11 gate the same public reads behind the install-time
+         Bluetooth permission. No scan or location permission is declared. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -7,7 +15,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.AirpodsPrototype">
+        android:theme="@style/Theme.Lilt">
         <activity
             android:name=".MainActivity"
             android:exported="true"

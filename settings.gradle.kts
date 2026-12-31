@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "airpods-android-prototype"
+rootProject.name = "airpods-android"
 include(":app")
 include(":probe")

@@ -26,7 +26,7 @@ val Sky = Color(0xFFB7DBE8)
 val Muted = Color(0xFF52666A)
 val Hairline = Color(0xFFD7D7CD)
 
-private val PrototypeColors = lightColorScheme(
+private val LiltColors = lightColorScheme(
     primary = Ink,
     onPrimary = Color.White,
     primaryContainer = Acid,
@@ -49,7 +49,7 @@ private val PrototypeColors = lightColorScheme(
     outlineVariant = Hairline,
 )
 
-private val PrototypeTypography = Typography(
+private val LiltTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Black,
@@ -117,10 +117,10 @@ private val PrototypeTypography = Typography(
 )
 
 @Composable
-fun AirpodsPrototypeTheme(content: @Composable () -> Unit) {
+fun LiltTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = PrototypeColors,
-        typography = PrototypeTypography,
+        colorScheme = LiltColors,
+        typography = LiltTypography,
         content = content,
     )
 }

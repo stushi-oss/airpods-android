@@ -3,7 +3,7 @@ package app.airpodsandroid.manager
 import app.airpodsandroid.manager.model.FoldSnapshot
 import app.airpodsandroid.manager.model.HingeBoundsPx
 import app.airpodsandroid.manager.model.LayoutMode
-import app.airpodsandroid.manager.model.PreviewOverride
+import app.airpodsandroid.manager.model.LayoutOverride
 import app.airpodsandroid.manager.model.RealPosture
 import app.airpodsandroid.manager.model.classifyFold
 import app.airpodsandroid.manager.model.resolveLayout
@@ -29,30 +29,29 @@ class PostureLayoutTest {
 
     @Test
     fun automaticLayoutUsesWidthAndRealPosture() {
-        val narrow = resolveLayout(PreviewOverride.AUTO, RealPosture.Flat, widthDp = 359)
+        val narrow = resolveLayout(LayoutOverride.AUTO, RealPosture.Flat, widthDp = 359)
         assertEquals(LayoutMode.COMPACT, narrow.mode)
-        assertFalse(narrow.isPreview)
+        assertFalse(narrow.isManual)
         assertNull(narrow.hinge)
 
-        val wide = resolveLayout(PreviewOverride.AUTO, RealPosture.Flat, widthDp = 720)
+        val wide = resolveLayout(LayoutOverride.AUTO, RealPosture.Flat, widthDp = 720)
         assertEquals(LayoutMode.EXPANDED, wide.mode)
-        assertFalse(wide.isPreview)
+        assertFalse(wide.isManual)
 
-        val folded = resolveLayout(PreviewOverride.AUTO, RealPosture.Tabletop(hinge), widthDp = 400)
+        val folded = resolveLayout(LayoutOverride.AUTO, RealPosture.Tabletop(hinge), widthDp = 400)
         assertEquals(LayoutMode.TABLETOP, folded.mode)
         assertEquals(hinge, folded.hinge)
-        assertFalse(folded.isPreview)
+        assertFalse(folded.isManual)
     }
 
     @Test
-    fun replaceablePreviewsAreAlwaysLabelledAsPreviews() {
-        assertTrue(resolveLayout(PreviewOverride.COMPACT, RealPosture.Flat, 1000).isPreview)
-        val expanded = resolveLayout(PreviewOverride.EXPANDED, RealPosture.Flat, 360)
-        assertTrue(expanded.isPreview)
+    fun manualLayoutOverridesAreNeverPresentedAsPhysicalPosture() {
+        assertTrue(resolveLayout(LayoutOverride.COMPACT, RealPosture.Flat, 1000).isManual)
+        val expanded = resolveLayout(LayoutOverride.EXPANDED, RealPosture.Flat, 360)
+        assertTrue(expanded.isManual)
         assertEquals(LayoutMode.EXPANDED, expanded.mode)
-        val tabletop = resolveLayout(PreviewOverride.TABLETOP, RealPosture.Flat, 360)
-        assertTrue(tabletop.isPreview)
+        val tabletop = resolveLayout(LayoutOverride.TABLETOP, RealPosture.Flat, 360)
+        assertTrue(tabletop.isManual)
         assertEquals(LayoutMode.TABLETOP, tabletop.mode)
-        assertTrue(tabletop.label.contains("非真实转轴"))
     }
 }

@@ -1,16 +1,18 @@
 # 栖声 / Lilt：品牌与图标定稿
 
-状态日期：2026-12-30。本方案由 owner 确认名称、图标方向与产物名，本次只落地品牌与图标，不扩大原型的蓝牙、数据或交互范围。
+> **适用范围说明。** 品牌名称、色值、图标几何与双语体系仍是 v0.3.0 当前产品采用的定稿；本文记录的部分截图、副标、产物名与“原型”描述来自 2026-12-30 的 v0.2.0 历史快照。主应用现已改为 [真实公开能力版](../product/public-v1.md)，顶部副标不再含“界面原型”，debug 产物为 `lilt-debug.apk`，并移除了模拟设备与电量。下文旧原型状态不描述当前行为。
+
+状态日期：2026-12-30。本方案由 owner 确认名称、图标方向与产物名，当时只落地品牌与图标，不扩大 v0.2.0 原型的蓝牙、数据或交互范围。
 
 ## 名称与双语字标
 
 - 中文主产品名是 **栖声**，默认资源与中文环境中的应用名为「栖声」。
 - 英文主品牌是 **Lilt**，是真实英文词，读 `/lɪlt/`，指声音或旋律轻盈、有节奏地起伏。英文环境中的应用名与主字标为 `Lilt`，不使用拼音英文名。
-- `Where sound rests.` 是确认过的英文副标语，保留为后续品牌物料可用的短句；原型顶部空间有限，当前直接显示更诚实的「AirPods 安卓管家 · 界面原型」或英文环境对应文案。
-- 原型顶部的品牌锁装由新图标、主字标、暖陶红细分隔和辅助字标组成。默认中文资源显示「栖声｜Lilt」，英文资源显示「Lilt｜栖声」。`Lilt` 使用较深的陶红文字色 `#8F3F33`，在暖纸底色上保持清楚，同时不与青柠提示色争夺注意力。
+- `Where sound rests.` 是确认过的英文副标语，保留为后续品牌物料可用的短句。v0.2.0 历史原型顶部曾显示「AirPods 安卓管家 · 界面原型」或英文对应文案；v0.3.0 已改成「AirPods 安卓管家」与 “AirPods companion for Android”。
+- 顶部品牌锁装由新图标、主字标、暖陶红细分隔和辅助字标组成。默认中文资源显示「栖声｜Lilt」，英文资源显示「Lilt｜栖声」。`Lilt` 使用较深的陶红文字色 `#8F3F33`，在暖纸底色上保持清楚，同时不与青柠提示色争夺注意力。
 - 应用内品牌图直接使用生产矢量 `ic_launcher_foreground.xml`，因此 40dp 顶部锁装、48dp 图标预览与系统启动器图标的耳窝、声粒、金色高光和气息保持一致。
 
-默认 `values/strings.xml` 提供 `app_name=栖声`、`brand_name=栖声`、`brand_auxiliary=Lilt`；`values-en/strings.xml` 提供 `app_name=Lilt`、`brand_name=Lilt`、`brand_auxiliary=栖声`。英文副标为 `AirPods companion · UI prototype`，中文副标为 `AirPods 安卓管家 · 界面原型`。系统标签由 `aapt2` 实测为默认「栖声」、`en` 为 `Lilt`。
+默认 `values/strings.xml` 提供 `app_name=栖声`、`brand_name=栖声`、`brand_auxiliary=Lilt`；`values-en/strings.xml` 提供 `app_name=Lilt`、`brand_name=Lilt`、`brand_auxiliary=栖声`。v0.2.0 历史副标为 `AirPods companion · UI prototype` / `AirPods 安卓管家 · 界面原型`；v0.3.0 当前副标为 `AirPods companion for Android` / `AirPods 安卓管家`。系统标签由 `aapt2` 实测为默认「栖声」、`en` 为 `Lilt`。
 
 ## 图标概念
 
