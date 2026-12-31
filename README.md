@@ -14,6 +14,12 @@
 
 当前产品范围、权限原因、状态含义、验证结果与 Pro 3 验收步骤见 [公开能力版 v0.3.0](docs/product/public-v1.md)。
 
+## 核心可行性实验（非产品）
+
+为验证 Pro 3 的电量与听音模式能否在 Android 17 无 root 下读取，本仓库包含隔离实验模块 [`:corelab`](corelab/) 和[核心可行性报告](docs/research/pro3-core-feasibility.md)。它不属于主产品，`minSdk/targetSdk` 都是 37，只调用 Android 17 公开 L2CAP API，默认仅发送握手和通知订阅，不写听音模式、不请求密钥、无 INTERNET；所有记录只在进程内存。
+
+[下载 `lilt-corelab-debug.apk` v0.1.1](https://github.com/stushi-oss/airpods-android/releases/download/v0.1.1-corelab/lilt-corelab-debug.apk) · [实验发布记录](https://github.com/stushi-oss/airpods-android/releases/tag/v0.1.1-corelab)。这是 debug 签名的研究预发布包；真实 Pro 3 验证结果仍待采集，不能当作已可用产品。
+
 ## 本版实际做什么
 
 1. **权限与真实状态**：Android 12+ 仅申请 `BLUETOOTH_CONNECT`；Android 8–11 使用清单中设有 `maxSdkVersion=30` 的旧版 `BLUETOOTH`。不声明互联网、位置、蓝牙扫描或后台扫描权限。权限页区分首次请求、可再次询问、系统不再询问与进入应用设置。
