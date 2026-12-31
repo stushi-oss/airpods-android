@@ -14,8 +14,8 @@ android {
         // BluetoothSocketSettings and createUsingSocketSettings are public API 37 contracts.
         minSdk = 37
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
     }
 
     compileOptions {

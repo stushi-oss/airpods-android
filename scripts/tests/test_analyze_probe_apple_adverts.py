@@ -25,6 +25,52 @@ CAPOD_PRO3_PUBLIC = bytes.fromhex(
     "07 19 01 27 20 0B 99 8F 11 00 05 43 A8 85 17 07 FF 41 62 2C FE 5E 20 08 1A 52 40"
 )
 
+# Fixed owner-phone samples transcribed byte-for-byte from the two screenshots in
+# docs/validation/owner-probe-2026-12-31/. They contain no MAC, key, or serial.
+# Names describe the observed BLE/Continuity envelope, not the headphone model.
+OWNER_SCREENSHOT_SAMPLES = (
+    (
+        "A6",
+        212,
+        -69,
+        "2026-12-31T05:13:18.925920Z",
+        "12 02 00 02",
+        "0x12",
+        2,
+        "continuity_envelope_not_decoded_by_reviewed_status_decoders",
+    ),
+    (
+        "A3",
+        211,
+        -53,
+        "2026-12-31T05:13:18.874991Z",
+        "10 07 3a 1f 4c b1 2e 8a 68",
+        "0x10",
+        7,
+        "continuity_envelope_not_decoded_by_reviewed_status_decoders",
+    ),
+    (
+        "A9",
+        210,
+        -34,
+        "2026-12-31T05:13:18.844620Z",
+        "10 05 4f 1c 35 81 7b",
+        "0x10",
+        5,
+        "continuity_envelope_not_decoded_by_reviewed_status_decoders",
+    ),
+    (
+        "A1",
+        208,
+        -19,
+        "2026-12-31T05:13:12.835236Z",
+        "07 11 06 a0 96 87 23 1e ab 62 92 56 dd 2f d9 90 18 c1 13",
+        "0x07",
+        17,
+        "type_07_unsupported_variant_not_public_status",
+    ),
+)
+
 
 def make_scan_event(payload: bytes, *, raw_scan: bytes | None = None, seq: int = 1) -> dict:
     manufacturer = b"\x4c\x00" + payload
@@ -62,6 +108,39 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(result["lidCandidate"]["value"], "not_in_case")
         self.assertTrue(result["inEarCandidates"]["agreement"])
         self.assertEqual(result["raw"]["appleManufacturerPayloadHex"], CAPOD_PRO3_PUBLIC.hex())
+
+    def test_owner_screenshot_samples_are_unknown_structure_only(self) -> None:
+        for alias, seq, rssi, observed, hex_value, kind, length, interpretation in OWNER_SCREENSHOT_SAMPLES:
+            with self.subTest(alias=alias, kind=kind):
+                payload = bytes.fromhex(hex_value)
+                event = make_scan_event(payload, seq=seq)
+                event["data"].update(
+                    {
+                        "addressAlias": alias,
+                        "rssiDbm": rssi,
+                        "observedUtc": observed,
+                        "addressType": "random",
+                    }
+                )
+                result = analyzer.analyze_event(event)
+                self.assertEqual(result["classification"], "unsupported_continuity_record_only")
+                self.assertIsNone(result["candidates"])
+                self.assertTrue(result["continuityTlv"]["valid"])
+                self.assertEqual(result["continuityTlv"]["messages"][0]["type"], kind)
+                self.assertEqual(result["continuityTlv"]["messages"][0]["declaredLength"], length)
+                observation = result["continuityObservations"][0]
+                self.assertEqual(observation["interpretation"], interpretation)
+                self.assertFalse(observation["modelOrBatteryDecoded"])
+                self.assertEqual(result["raw"]["appleManufacturerPayloadHex"], hex_value.replace(" ", ""))
+
+    def test_strongest_rssi_does_not_assign_a_model(self) -> None:
+        alias, seq, rssi, observed, hex_value, _, _, _ = OWNER_SCREENSHOT_SAMPLES[-1]
+        event = make_scan_event(bytes.fromhex(hex_value), seq=seq)
+        event["data"].update({"addressAlias": alias, "rssiDbm": rssi, "observedUtc": observed})
+        result = analyzer.analyze_event(event)
+        self.assertIsNone(result["candidates"])
+        self.assertNotIn("model", result)
+        self.assertNotIn("batteryCandidates", result)
 
     def test_unknown_model_is_structure_only(self) -> None:
         payload = bytearray(CAPOD_PRO3_PUBLIC)

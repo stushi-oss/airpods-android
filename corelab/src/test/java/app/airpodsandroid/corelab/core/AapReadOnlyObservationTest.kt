@@ -6,7 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AapReadOnlyObservationTest {
-    private val connectResponse = AapReadOnlyFrame.ConnectResponse(status = 0, major = 1, minor = 3)
+    private val connectResponse = AapReadOnlyFrame.ConnectResponse(
+        status = 0,
+        major = 1,
+        minor = 3,
+        rawHex = "01 00 04 00 00 00 01 00 03 00 00 00 00 00 00 00 00 00",
+    )
     private val battery = AapReadOnlyFrame.Battery(
         rawHex = "safe fixture",
         components = mapOf("left" to AapReadOnlyFrame.Battery.Component(80, 2, "放电")),

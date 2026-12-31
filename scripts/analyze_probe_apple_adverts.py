@@ -99,6 +99,36 @@ def _parse_continuity_tlvs(payload: bytes) -> dict[str, Any]:
     return {"valid": not errors, "messages": messages, "errors": errors}
 
 
+def _describe_continuity_records(payload: bytes, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Describe known envelopes without assigning battery/model semantics to unsupported frames."""
+    records: list[dict[str, Any]] = []
+    for message in messages:
+        offset = message["offset"]
+        declared = message["declaredLength"]
+        data = payload[offset + 2 : offset + 2 + declared]
+        kind = int(message["type"], 16)
+        if kind == PAIRING_TYPE:
+            if declared == PAIRING_LENGTH and data[:1] == b"\x01":
+                interpretation = "plaintext_proximity_status_shape"
+            else:
+                interpretation = "type_07_unsupported_variant_not_public_status"
+        elif kind in (0x10, 0x12):
+            interpretation = "continuity_envelope_not_decoded_by_reviewed_status_decoders"
+        else:
+            interpretation = "unknown_continuity_type_not_decoded"
+        records.append(
+            {
+                "type": message["type"],
+                "declaredLength": declared,
+                "dataLength": len(data),
+                "dataPrefixHex": data[:3].hex(),
+                "interpretation": interpretation,
+                "modelOrBatteryDecoded": False,
+            }
+        )
+    return records
+
+
 def _candidate_percent(nibble: int) -> dict[str, Any]:
     """Decode only levels on which the conservative sources agree."""
     if 0 <= nibble <= 10:
@@ -282,6 +312,8 @@ def analyze_event(event: dict[str, Any]) -> dict[str, Any]:
 
     continuity = _parse_continuity_tlvs(payload)
     result["continuityTlv"] = continuity
+    observations = _describe_continuity_records(payload, continuity["messages"])
+    result["continuityObservations"] = observations
     is_pro3_shape = (
         len(payload) == 27
         and continuity["valid"]
@@ -294,7 +326,15 @@ def analyze_event(event: dict[str, Any]) -> dict[str, Any]:
     if is_pro3_shape and ad["valid"] and not field_issues:
         result.update(_decode_public_pairing(payload))
     else:
-        result["classification"] = "unknown_structure_only"
+        has_unsupported_continuity = continuity["valid"] and any(
+            item["interpretation"] != "plaintext_proximity_status_shape"
+            for item in observations
+        )
+        result["classification"] = (
+            "unsupported_continuity_record_only"
+            if has_unsupported_continuity and ad["valid"] and not field_issues
+            else "unknown_structure_only"
+        )
         result["candidates"] = None
         reasons: list[str] = []
         if len(payload) != 27:
@@ -303,9 +343,10 @@ def analyze_event(event: dict[str, Any]) -> dict[str, Any]:
             reasons.append("Apple continuity TLV is malformed")
         if not ad["valid"] or field_issues:
             reasons.append("AD/export consistency checks did not pass")
-        if len(payload) >= 5 and ((payload[0] == PAIRING_TYPE and payload[1] == PAIRING_LENGTH) is False):
+        if len(payload) >= 2 and not (payload[0] == PAIRING_TYPE and payload[1] == PAIRING_LENGTH):
             reasons.append("continuity header is not 07/19")
-        if len(payload) >= 5 and ((payload[3] << 8) | payload[4]) != PRO3_MODEL_ID:
+        has_plaintext_header = len(payload) >= 5 and payload[0] == PAIRING_TYPE and payload[1] == PAIRING_LENGTH and payload[2] == 0x01
+        if has_plaintext_header and ((payload[3] << 8) | payload[4]) != PRO3_MODEL_ID:
             reasons.append("model ID is not the Pro 3 candidate 0x2720")
         result["structureNotes"] = reasons
     return result

@@ -30,6 +30,16 @@ class AapReadOnlyParserTest {
     }
 
     @Test
+    fun handshakeResponseRetainsOnlyItsSafeRawResponse() {
+        val raw = bytes("01 00 04 00 00 00 01 00 03 00 00 00 00 00 00 00 00 00")
+        val frame = AapReadOnlyParser.parse(raw) as AapReadOnlyFrame.ConnectResponse
+        assertEquals(0, frame.status)
+        assertEquals(1, frame.major)
+        assertEquals(3, frame.minor)
+        assertEquals(raw.toList(), bytes(frame.rawHex).toList())
+    }
+
+    @Test
     fun parsesEarPlacement() {
         val frame = AapReadOnlyParser.parse(bytes("04 00 04 00 06 00 00 02"))
             as AapReadOnlyFrame.EarDetection
